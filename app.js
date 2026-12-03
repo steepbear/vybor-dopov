@@ -123,6 +123,15 @@ async function reload(){
     subjects:subjects.sort((a,b)=>a.name.localeCompare(b.name,'ru')),
     groups,sessions,slots:slots.sort((a,b)=>a.id-b.id),offers,choices
   });
+  if(state.profile.role==='methodologist'){
+    const [docs,enrollments]=await Promise.all([
+      read('v9_class_documents','id,branch_id,year_start,grade,class_letter,status'),
+      read('v9_class_enrollments','document_id,student_id,branch_id,year_start')
+    ]);
+    const now=new Date(),year=now.getFullYear()-(now.getMonth()<8?1:0);
+    const byId=new Map(docs.filter(d=>d.branch_id===state.branch.id&&d.year_start===year&&d.status!=='finished').map(d=>[d.id,d]));
+    state.v9StudentClasses=new Map(enrollments.filter(e=>byId.has(e.document_id)).map(e=>[e.student_id,byId.get(e.document_id)]));
+  }
   // Читать дедлайн должен и ученик, чтобы интерфейс честно показывал блокировку.
   const {data:yearData,error:yearError}=await state.client.from('branch_year_settings')
     .select('branch_id,year_start,selection_deadline')
@@ -290,12 +299,13 @@ function renderAdmin(){
   const students=activeStudents(),groups=activeGroups();
   $('metrics').innerHTML=[['Учеников',students.length],['Групп',groups.length],['Олимпиад',groups.filter(g=>g.kind==='olympiad').length],['Подтверждений',students.filter(s=>s.confirmed_at).length]].map(([label,count])=>`<div class="metric"><strong>${count}</strong><span>${label}</span></div>`).join('');
   $('unconfirmedBody').innerHTML=students.filter(s=>!s.confirmed_at).map(s=>`<tr><td>${esc(studentLabel(s.id))}</td><td>${s.grade} «${esc(s.class_letter)}»</td><td>Не подтверждено</td></tr>`).join('')||empty('Все ученики этой параллели подтвердили выбор или учеников ещё нет');
-  $('studentBody').innerHTML=students.map(s=>{
+  const classStudents=state.students.filter(s=>state.v9StudentClasses?.get(s.id)?.grade===state.grade).map(s=>({...s,grade:state.v9StudentClasses.get(s.id).grade,class_letter:state.v9StudentClasses.get(s.id).class_letter}));
+  $('studentBody').innerHTML=classStudents.map(s=>{
     const info=state.accountInfo.get(s.id),hasAccount=info?.has_account===true,active=info?.is_active!==false;
     const status=!s.user_id?'Не привязана':!info?'Не определён':!hasAccount?'Нет доступа':active?'Активен':'Заблокирован';
     const controls=hasAccount?`<div class="account-actions"><button type="button" class="btn outline mini" data-student-reset="${esc(s.id)}">Сменить пароль</button><button type="button" class="btn outline mini" data-student-toggle="${esc(s.id)}">${active?'Блокировать':'Разблокировать'}</button></div>`:`<a class="btn outline mini" href="accounts.html">Выдать доступ</a>`;
-    return `<tr><td>${esc(studentLabel(s.id))}<div class="small-status">ID: ${esc(s.id.slice(0,8))}… <button class="copy-inline" type="button" data-copy-id="${esc(s.id)}">Копировать ID</button></div></td><td>${s.grade} «${esc(s.class_letter)}»</td><td>${esc(status)}</td><td>${s.confirmed_at?'✓ Подтверждено':'Нет подтверждения'}</td><td>${controls}${s.confirmed_at?`<button class="btn outline mini" data-unlock="${esc(s.id)}">Открыть выбор</button>`:''}</td></tr>`;
-  }).join('')||empty('Добавьте первого ученика');
+    return `<tr><td>${esc(studentLabel(s.id))}<div class="small-status">ID: ${esc(s.id.slice(0,8))}… <button class="copy-inline" type="button" data-copy-id="${esc(s.id)}">Копировать ID</button></div></td><td>${s.grade} «${esc(s.class_letter)}»</td><td>${esc(status)}</td><td>${'Выбор V9 ещё не подключён'}</td><td>${controls}</td></tr>`;
+  }).join('')||empty('В документах классов этой параллели пока нет учеников');
   $('groupSubject').innerHTML=state.subjects.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   $('groupsBody').innerHTML=groups.map(g=>{
     const count=g.kind==='regular'?state.choices.filter(x=>x.group_id===g.id).length:state.offers.filter(x=>x.group_id===g.id).length;
