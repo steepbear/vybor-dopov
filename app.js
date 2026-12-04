@@ -9,7 +9,7 @@ const days = ['','ПН','ВТ','СР','ЧТ','ПТ'];
 const state = {
   client:null,user:null,profile:null,branch:null,myStudent:null,grade:2,
   students:[],studentAccounts:[],subjects:[],groups:[],sessions:[],slots:[],offers:[],choices:[],
-  panel:'overview',report:'subjects',search:'',offerSearch:'',busy:false,accountInfo:new Map(),yearSettings:null,yearSettingsError:null
+  panel:'students',report:'subjects',search:'',offerSearch:'',busy:false,accountInfo:new Map(),yearSettings:null,yearSettingsError:null
 };
 let noticeTimer;
 function notice(message,error=false){
@@ -376,7 +376,7 @@ $('loginMode').addEventListener('change',e=>{const isStudent=e.target.value==='s
 $('logout').addEventListener('click',logout);
 $('refresh').addEventListener('click',()=>operation(async()=>{},$('refresh')));
 $('adminGrade').addEventListener('change',event=>{if(!bulkImport.clear()){event.target.value=String(state.grade);return;}state.grade=Number(event.target.value);renderAdmin();});
-document.querySelectorAll('[data-panel]').forEach(button=>button.addEventListener('click',()=>{state.panel=button.dataset.panel;renderAdmin();}));
+document.querySelectorAll('[data-panel="students"]').forEach(button=>button.addEventListener('click',()=>{state.panel='students';renderAdmin();}));
 document.querySelectorAll('[data-report]').forEach(button=>button.addEventListener('click',()=>{state.report=button.dataset.report;document.querySelectorAll('[data-report]').forEach(b=>b.classList.toggle('active',b===button));renderSummary();}));
 // Создание ученика V7 доступно только в accounts.html через Edge Function. ФИО не отправляются в students.
 $('yearStart').addEventListener('change',e=>{
