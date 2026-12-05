@@ -1,0 +1,85 @@
+// Unified V9 workspace. Only V9 reads; mutations remain in existing editors until migrated.
+const nav=[['home','⌂','Главная'],['students','♙','Ученики'],['classes','▤','Учебный год'],['electives','▧','Дополнительные занятия'],['schedule','▦','Расписание'],['olympiads','☆','Олимпиады'],['reports','≡','Отчёты']];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const status=s=>({draft:'Формируется',active:'Активен',finished:'Завершён'}[s]||'—');
+const table=(heads,rows)=>'<div class="v9-scroll"><table><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+ (rows.length?rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+heads.length+'">Нет записей</td></tr>')+'</tbody></table></div>';
+const editor=(url,label)=>'<a class="v9-button" href="'+url+'">'+esc(label)+' ↗</a>';
+const note=t=>'<p class="v9-note">'+esc(t)+'</p>';
+const dateYear=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric',month:'numeric'}).formatToParts(new Date());return Number(p.find(x=>x.type==='year').value)-(Number(p.find(x=>x.type==='month').value)<9?1:0);};
+let workspace=null;
+export function destroyWorkspace(){if(workspace){workspace.destroy();workspace=null;}}
+export async function showWorkspace({client,branch,logout}){
+ destroyWorkspace();
+ const root=document.createElement('section');root.id='unifiedV9';root.className='v9-workspace';
+ const host=document.querySelector('main');host.append(root);document.body.classList.add('v9-unified');
+ let section='home',year=dateYear(),data=null,dead=false,request=0,search='',distribution='all',access='all',grade='all';
+ const by=id=>root.querySelector('[data-v9="'+id+'"]');
+ root.innerHTML=`<aside class="v9-sidebar"><div class="v9-brand"><span>✦</span><div>Выбор допов<small>Кабинет методолога</small></div></div><div class="v9-branch">${esc(branch.name)}</div><nav aria-label="Разделы">${nav.map(([key,icon,label])=>`<button type="button" data-section="${key}"><span>${icon}</span>${label}</button>`).join('')}</nav><div class="v9-sidebottom"><div class="v9-local"><b>Локальный реестр</b><small>Подключение в следующем этапе</small></div><button type="button" data-v9="exit">↪ Выйти</button></div></aside><div class="v9-main"><header class="v9-context"><div><small>Филиал</small><b>${esc(branch.name)}</b></div><label>Учебный год<select data-v9="year"></select></label><button type="button" data-v9="refresh">↻ Обновить</button></header><main class="v9-content" data-v9="content" aria-live="polite"></main></div>`;
+ const css=document.createElement('style');css.id='unifiedV9Style';css.textContent=`
+ body.v9-unified>.topbar,body.v9-unified>main>.demo-notice,body.v9-unified>main>.site-footer{display:none!important}
+ body.v9-unified>main.shell{width:100%;max-width:none;padding:0;margin:0}
+ .v9-workspace{display:grid;grid-template-columns:clamp(195px,18vw,290px) minmax(0,1fr);min-height:100vh;background:#f5f7fb;color:#182438;font:14px/1.5 system-ui,sans-serif}
+ .v9-workspace *{box-sizing:border-box}.v9-sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:#19263c;color:#e9effb;padding:24px 14px;overflow:auto}
+ .v9-brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:17px;padding:0 6px}.v9-brand>span{display:grid;place-items:center;background:#5673e9;border-radius:10px;width:36px;height:36px;font-size:21px}.v9-brand small,.v9-sidebottom small{display:block;color:#aab8d0;font-size:11px;font-weight:400}.v9-branch{margin:22px 6px 12px;color:#b9c9e2;font-size:13px}
+ .v9-sidebar nav{display:grid;gap:5px}.v9-sidebar button{border:0;background:transparent;color:inherit;text-align:left;padding:11px 9px;border-radius:7px;cursor:pointer;font:inherit;width:100%}.v9-sidebar nav button{display:flex;align-items:center;gap:10px}.v9-sidebar nav button span{width:18px;text-align:center;font-size:18px}.v9-sidebar nav button:hover,.v9-sidebar nav button[aria-current="page"]{background:#334b7a;color:white}.v9-sidebottom{margin-top:auto;padding-top:24px}.v9-local{padding:10px 9px;border-top:1px solid #40516b;border-bottom:1px solid #40516b;margin-bottom:8px}
+ .v9-main{min-width:0}.v9-context{display:flex;gap:24px;align-items:center;flex-wrap:wrap;background:white;border-bottom:1px solid #dfe5ef;padding:15px 28px}.v9-context div{margin-right:auto}.v9-context small,.v9-context label{display:block;font-size:12px;color:#59677c}.v9-context b{display:block;font-size:16px;color:#182438}.v9-workspace select,.v9-workspace input{font:inherit;border:1px solid #cbd5e1;border-radius:7px;background:white;color:#182438;padding:8px 10px}.v9-context select{display:block}.v9-context button,.v9-button{display:inline-block;text-decoration:none;background:#4564d7;color:white!important;border:0;border-radius:7px;padding:10px 14px;font:inherit;cursor:pointer}.v9-context button{background:#e8eefb;color:#294c9e!important}
+ .v9-content{padding:28px;max-width:1600px;margin:auto}.v9-content h1{font-size:27px;margin:0 0 7px;font-weight:720;letter-spacing:-.4px}.v9-content h2{font-size:17px;margin:0 0 14px}.v9-note{color:#58677e;margin:4px 0 17px}.v9-card{background:white;border:1px solid #e0e6f0;border-radius:12px;padding:18px;margin:16px 0}.v9-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:20px 0}.v9-metric{background:white;border:1px solid #e0e6f0;border-radius:10px;padding:17px}.v9-metric strong{display:block;font-size:28px;color:#244b9e}.v9-metric small{color:#59677c}.v9-scroll{overflow:auto}.v9-workspace table{width:100%;border-collapse:collapse;text-align:left}.v9-workspace td,.v9-workspace th{padding:11px 10px;border-bottom:1px solid #edf0f5;white-space:normal}.v9-workspace th{font-size:12px;color:#59677c;background:#f8fafc}.v9-filters{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}.v9-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.v9-error{border-left:3px solid #b91c1c;color:#991b1b;background:#fff2f2;padding:12px}
+ @media(max-width:760px){.v9-workspace{grid-template-columns:1fr}.v9-sidebar{position:static;height:auto;padding:12px}.v9-sidebar nav{display:flex;overflow:auto}.v9-sidebar nav button{width:auto;white-space:nowrap}.v9-branch,.v9-sidebottom .v9-local{display:none}.v9-sidebottom{padding:0}.v9-context,.v9-content{padding:14px}}
+ `;document.head.append(css);
+ const current=()=>data.docs.filter(d=>d.year_start===year);
+ const students=()=>{const docs=new Map(current().map(d=>[d.id,d]));const assignments=new Map(data.enrollments.filter(e=>e.year_start===year&&docs.has(e.document_id)).map(e=>[e.student_id,docs.get(e.document_id)]));return data.students.map(s=>({...s,doc:assignments.get(s.id)}));};
+ const schedule=()=>data.schedules.find(d=>d.year_start===year);
+ const groups=()=>data.groups.filter(g=>g.document_id===schedule()?.id);
+ const names=()=>new Map(data.electives.map(e=>[e.id,e.name]));
+ const classLabel=s=>s.doc?s.doc.grade+s.doc.class_letter:'Не распределён';
+ const accessLabel=s=>!s.has_account?'Нет доступа':s.is_active?'Активен':'Заблокирован';
+ function filterRows(){return students().filter(s=>(distribution==='all'||(distribution==='assigned'?!!s.doc:!s.doc))&&(access==='all'||(access==='active'?s.has_account&&s.is_active:s.has_account&&!s.is_active))&&(grade==='all'||s.doc?.grade===Number(grade))&&String(s.login||s.id).toLowerCase().includes(search.toLowerCase()));}
+ const sel=(key,values,value)=>'<select data-v9="'+key+'">'+values.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
+ function updateStudentTable(){const out=by('studentTable');if(out)out.innerHTML=table(['Логин / GUID','Класс','Документ','Доступ'],filterRows().map(s=>[s.login||s.id,classLabel(s),s.doc?status(s.doc.status):'—',accessLabel(s)]));const count=by('count');if(count)count.textContent='Найдено: '+filterRows().length;}
+ function render(){
+ if(dead)return;root.querySelectorAll('[data-section]').forEach(b=>b.setAttribute('aria-current',b.dataset.section===section?'page':'false'));
+ const content=by('content');const title=nav.find(x=>x[0]===section)[2];content.innerHTML='<h1>'+esc(title)+'</h1>';
+ if(!data){content.innerHTML+=note('Загрузка данных V9…');return;}
+ const doc=schedule(),gs=groups(),ns=names(),pupils=students();
+ if(section==='home'){
+ content.innerHTML+=note('Сводка филиала за выбранный учебный год. Ученики и расписание получены из V9.')+'<div class="v9-metrics">'+[['Ученики филиала',pupils.length],['Распределены',pupils.filter(s=>s.doc).length],['Документы классов',current().length],['Группы',gs.length],['Олимпиады',gs.filter(g=>g.kind==='olympiad').length]].map(([l,n])=>'<div class="v9-metric"><strong>'+n+'</strong><small>'+l+'</small></div>').join('')+'</div><div class="v9-card"><h2>Расписание учебного года</h2>'+note(doc?status(doc.status)+' · Выбор до '+doc.selection_deadline:'Документ не создан')+note('Подтверждения выбора V9 ещё не подключены.')+'</div>';
+ }else if(section==='students'||section==='reports'){
+ content.innerHTML+=note(section==='reports'?'Отчёт распределения учеников. Остальные отчёты V9 пока не подключены.':'Все ученики филиала, включая заблокированных и нераспределённых.')+(section==='students'?'<div class="v9-actions">'+editor('v9-registry.html','Редактор реестра')+editor('accounts.html','Управление доступом')+'</div>':'')+'<div class="v9-card"><h2>Распределение учеников</h2><div class="v9-filters"><input data-v9="search" placeholder="Поиск по логину / GUID" value="'+esc(search)+'">'+sel('distribution',[['all','Все ученики'],['assigned','Распределённые'],['unassigned','Нераспределённые']],distribution)+sel('access',[['all','Все состояния'],['active','Активные'],['blocked','Заблокированные']],access)+sel('grade',[['all','Все параллели'],['1','1-я'],['2','2-я'],['3','3-я'],['4','4-я']],grade)+'</div><p data-v9="count"></p><div data-v9="studentTable"></div></div>';updateStudentTable();
+ }else if(section==='classes'){
+ content.innerHTML+=note('Документы классов выбранного учебного года.')+'<div class="v9-actions">'+editor('v9-classes.html','Редактор документов классов')+'</div><div class="v9-card">'+table(['Класс','Статус','Ученики'],current().map(d=>[d.grade+d.class_letter,status(d.status),data.enrollments.filter(e=>e.document_id===d.id).length]))+'</div>';
+ }else if(section==='electives'){
+ content.innerHTML+=note('Постоянный справочник филиала, не зависит от учебного года.')+'<div class="v9-actions">'+editor('v9-schedule.html','Редактор справочника допов')+'</div><div class="v9-card">'+table(['Наименование'],data.electives.map(e=>[e.name]))+'</div>';
+ }else{
+ const shown=section==='olympiads'?gs.filter(g=>g.kind==='olympiad'):gs;
+ content.innerHTML+=note(doc?status(doc.status)+' · Выбор до '+doc.selection_deadline:'Нет расписания выбранного года')+(section==='schedule'?'<div class="v9-actions">'+editor('v9-schedule.html','Редактор расписания')+'</div>':note('Назначение олимпиад и подтверждения V9 пока не подключены.'))+'<div class="v9-card">'+table(['Доп','Группа','Тип','Параллели','Время'],shown.map(g=>[ns.get(g.elective_id)||'—',g.group_name,g.kind==='olympiad'?'Олимпиада':'Доп',g.grade_targets?.length?g.grade_targets.join(', '):'Все 1–4',data.sessions.filter(s=>s.group_id===g.id).map(s=>['','ПН','ВТ','СР','ЧТ','ПТ'][s.weekday]+' '+s.time_from.slice(0,5)+'–'+s.time_to.slice(0,5)).join('; ')]))+'</div>';
+ }
+ }
+ async function load(){
+ const seq=++request;by('refresh').disabled=true;
+ try{
+ const read=async(t,c)=>{const r=await client.from(t).select(c);if(r.error)throw r.error;return r.data||[];};
+ const [accounts,docs,enrollments,electives,schedules,groups,sessions]=await Promise.all([
+ client.functions.invoke('school-accounts',{body:{action:'list'}}),
+ read('v9_class_documents','id,branch_id,year_start,grade,class_letter,status'),
+ read('v9_class_enrollments','document_id,student_id,branch_id,year_start'),
+ read('v9_electives','id,branch_id,name'),
+ read('v9_schedule_documents','id,branch_id,year_start,status,selection_deadline'),
+ read('v9_schedule_groups','id,document_id,branch_id,elective_id,group_name,kind,grade_targets'),
+ read('v9_schedule_sessions','group_id,weekday,time_from,time_to')
+ ]);
+ if(dead||seq!==request)return;if(accounts.error||accounts.data?.error)throw Error(accounts.data?.error||accounts.error.message);
+ const own=rows=>rows.filter(r=>r.branch_id===branch.id);
+ const ownGroups=own(groups),ids=new Set(ownGroups.map(g=>g.id));
+ data={students:accounts.data.students||[],docs:own(docs),enrollments:own(enrollments),electives:own(electives),schedules:own(schedules),groups:ownGroups,sessions:sessions.filter(s=>ids.has(s.group_id))};
+ const years=[...new Set([dateYear(),dateYear()+1,year,...data.docs.map(d=>d.year_start),...data.schedules.map(d=>d.year_start)])].sort((a,b)=>a-b);
+ by('year').innerHTML=years.map(y=>'<option value="'+y+'">'+y+'/'+(y+1)+'</option>').join('');by('year').value=String(year);render();
+ }catch(e){if(!dead&&seq===request){data=null;by('content').innerHTML='<p class="v9-error">'+esc(e.message||e)+'</p>'+note('Не удалось загрузить данные. Нажмите «Обновить».');}}
+ finally{if(!dead&&seq===request)by('refresh').disabled=false;}
+ }
+ root.addEventListener('click',e=>{const b=e.target.closest('[data-section]');if(b){section=b.dataset.section;render();}});
+ root.addEventListener('input',e=>{if(e.target.dataset.v9==='search'){search=e.target.value;updateStudentTable();}});
+ root.addEventListener('change',e=>{const k=e.target.dataset.v9,v=e.target.value;if(k==='year'){year=Number(v);render();}if(k==='distribution'){distribution=v;updateStudentTable();}if(k==='access'){access=v;updateStudentTable();}if(k==='grade'){grade=v;updateStudentTable();}});
+ by('refresh').addEventListener('click',load);by('exit').addEventListener('click',logout);
+ workspace={destroy(){dead=true;root.remove();css.remove();document.body.classList.remove('v9-unified');}};
+ render();await load();
+}
