@@ -1,3 +1,4 @@
+import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=1';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import {installBulkImport} from './bulk-import-ui.js';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
@@ -92,10 +93,14 @@ async function openWorkspace(){
   $('identity').textContent=`${profile.role==='methodologist'?'Методолог':'Ученик'} · ${branch.name}`;
   $('adminView').hidden=profile.role!=='methodologist';
   $('studentView').hidden=profile.role!=='student';
-  if(profile.role==='methodologist')$('branchCaption').textContent=branch.name;
+  if(profile.role==='methodologist'){
+    $('adminView').hidden=true;
+    await showWorkspace({client:state.client,branch,logout});return;
+  }
   await reload();
 }
 async function logout(){
+  destroyWorkspace();
   if(state.client)await state.client.auth.signOut();
   state.user=null;state.profile=null;state.branch=null;state.myStudent=null;
   $('topUser').hidden=true;$('studentView').hidden=true;$('adminView').hidden=true;$('loginView').hidden=false;
