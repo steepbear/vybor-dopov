@@ -8,7 +8,7 @@ const state={client:null,branch:null,docs:[],members:[],students:[],logins:new M
 function year(){return Number($('v9Year').value);}
 function grade(){return Number($('v9Grade').value);}
 function tell(message,error=false){const n=$('v9Message');n.textContent=message;n.className='live-message '+(error?'error':'ok');n.hidden=false;}
-function statusLabel(s){return {draft:'Формируется',active:'Активен',finished:'Завершён'}[s]||s;}
+function statusLabel(s){return {active:'Активен',finished:'Завершён'}[s]||s;}
 async function read(table,fields){
  const all=[];for(let n=0;n<50000;n+=700){
   const {data,error}=await state.client.from(table).select(fields).range(n,n+699);
@@ -39,7 +39,7 @@ function render(){
  if(!selected)return;
  $('v9Status').textContent=statusLabel(selected.status);
  $('v9Status').dataset.status=selected.status;
- $('v9Activate').hidden=selected.status!=='draft';
+
  $('v9Finish').hidden=selected.status!=='active';
  $('v9Enroll').hidden=selected.status==='finished';
  const here=state.members.filter(x=>x.document_id===selected.id);
@@ -92,7 +92,7 @@ $('v9Create').addEventListener('submit',event=>{
  const letter=$('v9Letter').value.trim().toLocaleUpperCase('ru');
  if(!/^[А-ЯЁ]{1,3}$/u.test(letter)){tell('Введите букву класса (А, Б, В и т. д.).',true);return;}
  task(async()=>{
-  const {data,error}=await state.client.from('v9_class_documents').insert({branch_id:state.branch.id,year_start:year(),grade:grade(),class_letter:letter,status:'draft'}).select('id').single();
+  const {data,error}=await state.client.from('v9_class_documents').insert({branch_id:state.branch.id,year_start:year(),grade:grade(),class_letter:letter,status:'active'}).select('id').single();
   if(error)throw error;state.selected=data.id;$('v9Letter').value='';
  });
 });
@@ -108,11 +108,7 @@ $('v9Members').addEventListener('click',event=>{
  if(!confirm('Убрать ученика из этого документа класса? Учётная запись ученика сохранится.'))return;
  task(async()=>{const {error}=await state.client.from('v9_class_enrollments').delete().eq('document_id',doc.id).eq('student_id',button.dataset.remove);if(error)throw error;});
 });
-$('v9Activate').addEventListener('click',()=>{
- const doc=currentDocument();if(!doc)return;
- if(!confirm('Активировать документ класса '+doc.grade+doc.class_letter+'?'))return;
- task(async()=>{const {error}=await state.client.from('v9_class_documents').update({status:'active'}).eq('id',doc.id);if(error)throw error;});
-});
+
 $('v9Finish').addEventListener('click',()=>{
  const doc=currentDocument();if(!doc)return;
  if(!confirm('Завершить документ класса '+doc.grade+doc.class_letter+'? После этого нельзя изменять его состав.'))return;
