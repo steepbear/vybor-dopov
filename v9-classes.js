@@ -1,3 +1,4 @@
+import {parseRegistry} from './v9-registry-editor.js?v=4';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
 const $=id=>document.getElementById(id);
@@ -184,23 +185,9 @@ function renderBulk(){
 async function readBulkFile(e){
  const file=e.target.files?.[0];e.target.value='';if(!file||state.busy)return;
  try{
-  if(!/\.vdop$/i.test(file.name)||file.size>2*1024*1024)throw Error('Нужен .vdop V2 до 2 МБ.');
-  const contents=await file.text();
-  if(!contents.startsWith('VDOP/2\n'))throw Error('Откройте старый .vdop в редакторе и сохраните формат V2.');
-  const data=JSON.parse(contents.slice('VDOP/2\n'.length));
-  if(data.format!=='VDOP'||data.version!==2||data.kind!=='school_admissions'||
-    data.branch_id!==state.branch.id)throw Error('Файл другого филиала или неверный формат.');
-  if(!Array.isArray(data.students)||data.students.length>500)
-    throw Error('Некорректное количество учеников в реестре.');
-  const ids=new Set();
-  const rows=data.students.map((r,i)=>{
-   if(!r||typeof r!=='object'||!UUID.test(r.id))throw Error('Ошибка GUID строки '+(i+1));
-   const id=r.id.toLowerCase();if(ids.has(id))throw Error('Повтор GUID в .vdop.');
-   ids.add(id);
-   if(typeof r.surname!=='string'||typeof r.name!=='string')
-    throw Error('Некорректные имена строки '+(i+1));
-   return {id,surname:bulkNorm(r.surname),name:bulkNorm(r.name),login:bulkNorm(r.login)};
-  });
+  if(!/\.vdop$/i.test(file.name)||file.size>8*1024*1024)throw Error('Нужен файл .vdop до 8 МБ.');
+  const registry=parseRegistry(await file.text(),state.branch);
+  const rows=registry.students.map(r=>({id:r.id,surname:r.surname,name:r.name,login:r.login}));
   bulk.rows=rows;bulk.targets.clear();bulk.marked.clear();
   $('v9BulkSearch').value='';bulk.search='';
   renderBulk();tell('Прочитан локальный .vdop. Распределите учеников по классам — ФИО не покидают браузер.');
