@@ -1,4 +1,4 @@
-import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=3';
+import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=4';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import {installBulkImport} from './bulk-import-ui.js';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
