@@ -1,4 +1,4 @@
-import {createRegistryEditor} from './v9-registry-editor.js?v=4';
+import {createRegistryEditor} from './v9-registry-editor.js?v=5';
 // Unified V9 workspace. Only V9 reads; mutations remain in existing editors until migrated.
 const nav=[['home','⌂','Главная'],['students','♙','Ученики'],['classes','▤','Учебный год'],['electives','▧','Дополнительные занятия'],['schedule','▦','Расписание'],['olympiads','☆','Олимпиады'],['reports','≡','Отчёты']];
 const menuIcons={"students":"<circle cx=\"12\" cy=\"7\" r=\"4\"/><path d=\"M4 21v-2a8 8 0 0 1 16 0v2\"/>","electives":"<path d=\"M12 22H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l4 4v5M14 2v5h5M8 11h4M8 15h3\"/><path d=\"m15 18 6-6 2 2-6 6-3 1z\"/>","schedule":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2M8 17h2\"/>","reports":"<path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 18v-4M12 18v-7M16 18v-3\"/>"};
