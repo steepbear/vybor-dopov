@@ -38,8 +38,8 @@ export function createRegistryEditor({client,branch,onChange,onRefresh,getStuden
  const button=(cmd,label,disabled=false,primary=false)=>'<button type="button" '+(primary?'class="v9-button" ':'')+'data-reg="'+cmd+'"'+(disabled?' disabled':'')+'>'+label+'</button>';
  const saveButton=button('save','Сохранить',busy||bad.size>0||(!dirty&&!!handle),true);
  const exportButton=hasPasswords()?button('export','Выгрузить логины и пароли',busy,true):'';
- let html='<section class="v9-card v9-reg"><h2>Локальный реестр</h2>';
- if(!doc){html+='<div data-reg-progress></div><p>Подключите существующий реестр филиала.</p><div class="v9-actions">'+button('open','Подключить реестр',busy,true)+button('new','Создать реестр впервые',busy)+'</div><p class="v9-note">Новый реестр создаётся только один раз на филиал.</p>';}
+ let html='<section class="v9-card v9-reg"><h2>Редактирование списка учеников</h2>';
+ if(!doc){html+='<div data-reg-progress></div><h3>Локальный реестр не подключён</h3><p>Добавление учеников и изменение персональных данных возможны только при подключённом локальном файле .vdop. Без него редактирование списка недоступно.</p><div class="v9-actions">'+button('open','Подключить реестр',busy,true)+button('new','Создать реестр впервые',busy)+'</div><p class="v9-note">Новый реестр создаётся только один раз на филиал.</p>';}
  else{
  html+='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(fileName)+'</strong><div class="v9-note" style="margin:4px 0">Редакция '+doc.revision+' · '+rows.length+' учеников'+(handle?'':' · Файл для записи не выбран')+'</div></div><strong style="color:'+(dirty?'#a16207':'#15803d')+'">'+(dirty?'Не сохранено':'Сохранено')+'</strong></div>';
  html+='<div class="v9-actions">'+button('add','Добавить ученика',busy)+button('excel','Добавить из Excel',busy)+saveButton+button('more','⋯',busy)+'</div>';
