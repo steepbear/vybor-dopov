@@ -45,6 +45,8 @@ export async function showWorkspace({client,branch,logout}){
  .v9-main button.v9-button:hover:not(:disabled),.v9-main a.v9-button:hover,.v9-main .v9-stu-tabs button[aria-pressed=true]:hover:not(:disabled){background:#3654c1;border-color:#3654c1}
  .v9-main button[data-reg=delete]{color:#b91c1c}
  .v9-main button[data-reg=delete]:hover:not(:disabled){background:#fff1f2;border-color:#e8a5ad}
+ /* Main workflow actions occupy a dedicated full-width row. */
+ .v9-main button[data-reg=admit],.v9-main button[data-class-cmd=assign]{flex:0 0 100%;width:100%;min-height:46px;justify-content:center;text-align:center}
  .v9-main button[data-reg=more],.v9-main button[data-reg=details],.v9-main button[data-reg=clear],.v9-main button[data-reg=delete],.v9-main button.v9-dash-clear,.v9-workspace dialog .v9-dash-dialog-head button{width:var(--v9-btn-height);min-width:var(--v9-btn-height);padding:0;font-size:18px;line-height:1}
  .v9-main button:disabled,.v9-main button.v9-button:disabled,.v9-workspace dialog button:disabled{background:#edf0f5!important;border-color:#dce2eb!important;color:#929baa!important;opacity:1;cursor:not-allowed}
  .v9-main button:focus-visible,.v9-main a.v9-button:focus-visible,.v9-workspace dialog button:focus-visible,.v9-sidebar button:focus-visible{outline:2px solid #8299ed;outline-offset:2px}
