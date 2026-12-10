@@ -34,9 +34,9 @@ async function roleFor(req:Request) {
  if(!bearer.startsWith('Bearer '))throw new RequestError('Требуется вход',401);
  const {data,error}=await admin.auth.getUser(bearer.slice(7));
  if(error||!data.user)throw new RequestError('Сессия недействительна',401);
- const p=check(await admin.from('profiles').select('role,branch_id,is_active').eq('user_id',data.user.id).maybeSingle());
+ const p=check(await admin.from('profiles').select('role,branch_id,organization_id,is_active').eq('user_id',data.user.id).maybeSingle());
  if(!p || !p.is_active)throw new RequestError('Учётная запись заблокирована или не назначена',403);
- return {id:data.user.id,role:p.role,branchId:p.branch_id};
+ return {id:data.user.id,role:p.role,branchId:p.branch_id,organizationId:p.organization_id};
 }
 async function accountForStudent(studentId:string,branchId:string){
  const st=check(await admin.from('students').select('id,user_id,branch_id,grade,class_letter').eq('id',studentId).maybeSingle());
@@ -94,7 +94,7 @@ async function list(actor:any){
 async function createBranch(actor:any,body:any){
  if(actor.role!=='system_admin')throw new RequestError('Недостаточно прав',403);
  const name=String(body.name||'').trim();if(name.length<2||name.length>100)invalid('Название школы: от 2 до 100 символов');
- return check(await admin.from('branches').insert({name}).select('id,name').single());
+ const org=String(body.organization_id||'');if(!UUID_V9.test(org))invalid('Выберите организацию');return check(await admin.from('branches').insert({name,organization_id:org}).select('id,name,organization_id').single());
 }
 async function createMethodologist(actor:any,body:any){
  if(actor.role!=='system_admin')throw new RequestError('Недостаточно прав',403);
@@ -292,11 +292,40 @@ async function admitStudentsV9(actor:any,body:any){
   return {rows:results};
 }
 
+
+async function systemOverview(actor:any){
+ if(actor.role!=='system_admin')throw new RequestError('Недостаточно прав',403);
+ const organizations=check(await admin.from('organizations').select('id,name,is_active,created_at').order('name'));
+ const branches=check(await admin.from('branches').select('id,name,organization_id,v9_code').order('name'));
+ const profiles=check(await admin.from('profiles').select('user_id,organization_id,branch_id,is_active,role').in('role',['organization_admin','methodologist']));
+ const administrators=await Promise.all(profiles.filter((x:any)=>x.role==='organization_admin').map(async (x:any)=>{
+  const u=check(await admin.auth.admin.getUserById(x.user_id));
+  return {...x,email:u.user?.email||'—'};
+ }));
+ const counts=await Promise.all(organizations.map(async (o:any)=>{
+  const ids=branches.filter((b:any)=>b.organization_id===o.id).map((b:any)=>b.id);
+  let students=0;
+  if(ids.length){const q=await admin.from('students').select('id',{count:'exact',head:true}).in('branch_id',ids);if(q.error)throw new Error(q.error.message);students=q.count||0;}
+  return {id:o.id,students,branches:ids.length,methodologists:profiles.filter((x:any)=>x.role==='methodologist'&&ids.includes(x.branch_id)).length,administrators:administrators.filter((x:any)=>x.organization_id===o.id).length};
+ }));
+ return {organizations,branches,administrators,counts};
+}
+async function createOrganizationAdmin(actor:any,body:any){
+ if(actor.role!=='system_admin')throw new RequestError('Недостаточно прав',403);
+ const email=String(body.email||'').trim().toLowerCase(),org=String(body.organization_id||'');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>180||!UUID_V9.test(org))invalid('Укажите email и организацию');
+ if(!check(await admin.from('organizations').select('id').eq('id',org).maybeSingle()))invalid('Организация не найдена');
+ const password=passwordStaff(),created=await admin.auth.admin.createUser({email,password,email_confirm:true});
+ if(created.error||!created.data.user)throw new RequestError('Не удалось создать администратора: '+created.error?.message,400);
+ const id=created.data.user.id;
+ try{check(await admin.from('profiles').insert({user_id:id,role:'organization_admin',organization_id:org}));}catch(e){await admin.auth.admin.deleteUser(id);throw e;}
+ return {email,password,user_id:id};
+}
 async function resetAccount(actor:any,body:any){
  const type=String(body.type||'');const id=String(body.id||'');let userId='';
  if(type==='student'&&actor.role==='methodologist')userId=(await accountForStudent(id,actor.branchId)).user_id;
- else if(type==='methodologist'&&actor.role==='system_admin'){
-  const p=check(await admin.from('profiles').select('user_id').eq('user_id',id).eq('role','methodologist').maybeSingle());if(!p)invalid('Методолог не найден');userId=p.user_id;
+ else if(['methodologist','organization_admin'].includes(type)&&actor.role==='system_admin'){
+  const p=check(await admin.from('profiles').select('user_id').eq('user_id',id).eq('role',type).maybeSingle());if(!p)invalid('Сотрудник не найден');userId=p.user_id;
  }else throw new RequestError('Недостаточно прав',403);
  const pwd=type==='student'?passwordStudent():passwordStaff();
  const {error}=await admin.auth.admin.updateUserById(userId,{password:pwd});
@@ -307,8 +336,8 @@ async function toggleAccount(actor:any,body:any){
  const type=String(body.type||'');const id=String(body.id||'');const enabled=body.enabled;
  if(typeof enabled!=='boolean')invalid('Неверный статус');let uid='';
  if(type==='student'&&actor.role==='methodologist')uid=(await accountForStudent(id,actor.branchId)).user_id;
- else if(type==='methodologist'&&actor.role==='system_admin'){
-   const p=check(await admin.from('profiles').select('user_id').eq('user_id',id).eq('role','methodologist').maybeSingle());if(!p)invalid('Методолог не найден');uid=p.user_id;
+ else if(['methodologist','organization_admin'].includes(type)&&actor.role==='system_admin'){
+   const p=check(await admin.from('profiles').select('user_id').eq('user_id',id).eq('role',type).maybeSingle());if(!p)invalid('Сотрудник не найден');uid=p.user_id;
  }else throw new RequestError('Недостаточно прав',403);
  check(await admin.from('profiles').update({is_active:enabled}).eq('user_id',uid));
  const {error}=await admin.auth.admin.updateUserById(uid,{ban_duration:enabled?'none':'876000h'});
@@ -327,6 +356,8 @@ Deno.serve(async(req:Request)=>{
    let result;
    switch(action){
      case 'list':result=await list(actor);break;
+     case 'system_overview':result=await systemOverview(actor);break;
+     case 'create_organization_admin':result=await createOrganizationAdmin(actor,body);break;
      case 'create_branch':result=await createBranch(actor,body);break;
      case 'create_methodologist':result=await createMethodologist(actor,body);break;
      case 'create_student':
