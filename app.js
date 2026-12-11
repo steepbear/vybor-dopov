@@ -1,4 +1,4 @@
-import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=12';
+import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=13';
 import {createInfrastructure} from './infrastructure.js?v=1';
 import {installBulkImport} from './bulk-import-ui.js';
 
