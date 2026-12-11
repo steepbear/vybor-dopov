@@ -39,7 +39,7 @@ async function refresh(){
 async function start(){client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
  const auth=await client.auth.getUser();if(!auth.data?.user)throw new Error('Сначала войдите на главной странице.');
  const p=await client.from('profiles').select('role,branch_id,is_active').eq('user_id',auth.data.user.id).single();if(p.error)throw p.error;if(p.data.is_active===false)throw new Error('Учётная запись заблокирована.');
- role=p.data.role;branchId=p.data.branch_id;if(role==='system_admin'){location.replace('system-admin.html');return;}if(!['system_admin','methodologist'].includes(role))throw new Error('Для этой роли нет панели управления доступом.');
+ role=p.data.role;branchId=p.data.branch_id;if(role==='system_admin'){location.replace('system-admin.html');return;}if(role==='organization_admin'){location.replace('organization-admin.html');return;}if(!['system_admin','methodologist'].includes(role))throw new Error('Для этой роли нет панели управления доступом.');
  $('activeIdentity').textContent=role==='system_admin'?'Администратор системы':'Методолог';
  $('adminArea').hidden=role!=='system_admin';$('methodArea').hidden=role!=='methodologist';
  if(role==='methodologist'){const b=await client.from('branches').select('name').eq('id',branchId).single();$('myBranch').textContent=b.data?.name||'Мой филиал';}
