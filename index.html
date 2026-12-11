@@ -27,7 +27,7 @@ body:has(#loginView:not([hidden])) #message{max-width:380px;margin:20px auto 0}
 <section id="loginView" class="card login-card" aria-labelledby="loginTitle">
 <h1 id="loginTitle">Вход в систему</h1>
 <form id="loginForm" class="login-grid">
-<div class="field-wrap"><label for="loginMode">Тип входа</label><select id="loginMode"><option value="staff">Сотрудник школы</option><option value="student">Ученик</option></select></div>
+<div class="field-wrap"><label for="loginMode">Тип входа</label><select id="loginMode"><option value="service">Сервисная</option><option value="staff" selected>Сотрудник школы</option><option value="student">Ученик</option></select></div>
 <div class="field-wrap" id="emailField"><label for="email">Логин</label><input id="email" type="email" autocomplete="username" placeholder="Email" required></div>
 <div class="field-wrap" id="usernameField" hidden><label for="username">Логин</label><input id="username" autocomplete="username" placeholder="Логин ученика"></div>
 <div class="field-wrap"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required></div>
