@@ -84,6 +84,7 @@ async function openWorkspace(){
   if(pError)throw new Error('Нет привязанного профиля. '+pError.message);
   if(profile.is_active===false)throw new Error('Учётная запись заблокирована.');
   if(profile.role==='system_admin'){window.location.href='system-admin.html';return;}
+  if(profile.role==='organization_admin'){window.location.href='organization-admin.html';return;}
   if(!['methodologist','student'].includes(profile.role))throw new Error('Для этой роли кабинет ещё не создан.');
   state.profile=profile;
   const {data:branch,error:bError}=await state.client.from('branches').select('id,name').eq('id',profile.branch_id).single();
