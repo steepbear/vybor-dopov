@@ -51,8 +51,11 @@ async function login(event){
       const session=await state.client.auth.setSession({access_token:response.data.access_token,refresh_token:response.data.refresh_token});
       data=session.data;error=session.error;
     } else {
-      const response=await state.client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
-      data=response.data;error=response.error;
+      const response=await state.client.functions.invoke('school-accounts',{body:{action:'login_staff',email:$('email').value.trim(),password:$('password').value}});
+      if(response.error){let msg=response.error.message;try{msg=(await response.error.context.json()).error||msg;}catch{}throw new Error(msg);}
+      if(response.data?.error)throw new Error(response.data.error);
+      const session=await state.client.auth.setSession({access_token:response.data.access_token,refresh_token:response.data.refresh_token});
+      data=session.data;error=session.error;
     }
     $('password').value='';if(error)throw error;
     state.user=data.user;
