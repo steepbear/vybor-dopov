@@ -1,5 +1,4 @@
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
+import {createInfrastructure} from './infrastructure.js?v=1';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let client,role,branchId,known=[],localPairs=[],credentials=null;
@@ -36,7 +35,7 @@ async function refresh(){
  const byStudent=new Map(links.data.map(e=>[e.student_id,byDoc.get(e.document_id)]));
  renderStudents({...data,students:data.students.map(s=>({...s,grade:byStudent.get(s.id)?.grade??null,class_letter:byStudent.get(s.id)?.class_letter??null}))});
 }
-async function start(){client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+async function start(){client=createInfrastructure();
  const auth=await client.auth.getUser();if(!auth.data?.user)throw new Error('Сначала войдите на главной странице.');
  const p=await client.from('profiles').select('role,branch_id,is_active').eq('user_id',auth.data.user.id).single();if(p.error)throw p.error;if(p.data.is_active===false)throw new Error('Учётная запись заблокирована.');
  role=p.data.role;branchId=p.data.branch_id;if(role==='system_admin'){location.replace('system-admin.html');return;}if(role==='organization_admin'){location.replace('organization-admin.html');return;}if(!['system_admin','methodologist'].includes(role))throw new Error('Для этой роли нет панели управления доступом.');
