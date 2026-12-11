@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#19263c"><title>Выбор допов</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="live.css"><script type="module" src="app.js?v=20261211-2"></script><style>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#19263c"><title>Выбор допов</title><link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="live.css"><script type="module" src="app.js?v=20261211-2"></script><style>
 /* Shared visual language of the working V9 cabinets, scoped to sign-in. */
 body:has(#loginView:not([hidden])){background:#f5f7fb;color:#182438;min-height:100vh}
 body:has(#loginView:not([hidden])) .topbar{background:#19263c;border:0;color:#e9effb}
@@ -20,7 +20,7 @@ body:has(#loginView:not([hidden])) #message{max-width:380px;margin:20px auto 0}
 #loginForm #loginButton:disabled{background:#edf0f5;border-color:#dce2eb;color:#929baa}
 @media(max-width:480px){#loginView{padding:24px;margin-top:36px}body:has(#loginView:not([hidden])) main.shell{padding:0 18px}}
 </style></head><body>
-<header class="topbar"><div class="shell topbar-content"><a class="brand" href="./index.html"><span class="logo">✦</span><span class="brand-name">Выбор <strong>допов</strong></span></a><div class="top-user" id="topUser" hidden><span id="identity"></span><button id="refresh" class="btn ghost mini" type="button">↻ Обновить</button><button id="logout" class="btn outline mini" type="button">Выйти</button></div></div></header>
+<header class="topbar"><div class="shell topbar-content"><a class="brand" href="./index.html"><img class="logo" src="./favicon.svg" alt="" width="36" height="36" style="padding:0;background:transparent;box-shadow:none"><span class="brand-name">Выбор <strong>допов</strong></span></a><div class="top-user" id="topUser" hidden><span id="identity"></span><button id="refresh" class="btn ghost mini" type="button">↻ Обновить</button><button id="logout" class="btn outline mini" type="button">Выйти</button></div></div></header>
 <main class="shell">
 
 <div id="message" class="live-message" hidden role="status" aria-live="polite"></div>
