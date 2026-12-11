@@ -392,6 +392,43 @@ async function toggleAccount(actor:any,body:any){
  if(error)throw new Error('Статус сохранён, но Auth-бан не обновлён: '+error.message);
  return {enabled};
 }
+
+async function journalLogin(login:string,uid:string|null,success:boolean,reason:string){
+ try{
+ const p=uid?check(await admin.from('profiles').select('role,branch_id,organization_id').eq('user_id',uid).maybeSingle()):null;
+ let org=p?.organization_id||null;
+ if(p?.branch_id)org=check(await admin.from('branches').select('organization_id').eq('id',p.branch_id).maybeSingle())?.organization_id||null;
+ check(await admin.from('login_journal').insert({actor_id:uid,actor_role:p?.role||null,organization_id:org,branch_id:p?.branch_id||null,login:login.slice(0,254),success,reason}));
+ }catch{console.error('login journal write failed');}
+}
+async function staffLogin(req:Request,body:any){
+ const email=String(body.email||'').trim().toLowerCase().slice(0,254),password=String(body.password||'');
+ const ip=(req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim().slice(0,80);
+ await throttle('staff-ip:'+ip,40);await throttle('staff-login:'+email,8);
+ const lc=createClient(url,publishable,{auth:{persistSession:false,autoRefreshToken:false}});
+ const signed=await lc.auth.signInWithPassword({email,password});
+ if(signed.error||!signed.data.session){await journalLogin(email,null,false,'invalid_credentials');throw new RequestError('Неверный логин или пароль',401);}
+ const uid=signed.data.user.id;
+ try{const p=check(await admin.from('profiles').select('role,branch_id,organization_id,is_active').eq('user_id',uid).maybeSingle());
+ if(!p?.is_active||!['system_admin','organization_admin','methodologist'].includes(p.role))throw new RequestError('Вход запрещён',403);
+ if(p.role==='organization_admin'){const o=check(await admin.from('organizations').select('is_active').eq('id',p.organization_id).maybeSingle());if(!o?.is_active)throw new RequestError('Организация отключена',403);}else await requireOrganizationAccess(p);
+ }catch(e){await journalLogin(email,uid,false,'access_denied');await lc.auth.signOut();throw e;}
+ await journalLogin(email,uid,true,'');
+ return {access_token:signed.data.session.access_token,refresh_token:signed.data.session.refresh_token};
+}
+async function journalAction(actor:any,action:string,body:any,result:any){
+ if(!['update_branch','create_organization_admin','create_branch','create_methodologist','create_student','assign_existing_student','bulk_create_students','v9_admit_students','reset_password','set_active'].includes(action))return;
+ try{
+ let org=actor.organizationId||null,branch=actor.branchId||null;
+ if(action==='create_organization_admin')org=body.organization_id;
+ if(action==='create_branch')branch=result?.id||null;
+ if(action==='update_branch')branch=body.id;
+ if(action==='create_methodologist')branch=body.branch_id;
+ if(branch&&!org)org=check(await admin.from('branches').select('organization_id').eq('id',branch).maybeSingle())?.organization_id||null;
+ if(['reset_password','set_active'].includes(action)&&body.type!=='student'){const p=check(await admin.from('profiles').select('branch_id,organization_id').eq('user_id',body.id).maybeSingle());branch=p?.branch_id||null;org=p?.organization_id||org;if(branch&&!org)org=check(await admin.from('branches').select('organization_id').eq('id',branch).maybeSingle())?.organization_id||null;}
+ check(await admin.from('action_journal').insert({actor_id:actor.id,actor_role:actor.role,organization_id:org,branch_id:branch,operation:action,object_type:String(body.type||action),object_id:String(body.id||result?.user_id||result?.id||'').slice(0,254),changed_fields:[]}));
+ }catch{console.error('action journal write failed');}
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('Origin');
  if(origin && !allowedOrigins.includes(origin))return reply(null,{error:'Origin not allowed'},403);
@@ -399,7 +436,8 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=='POST')return reply(origin,{error:'Method not allowed'},405);
  try{
    const body=await req.json();const action=String(body.action||'');
-   if(action==='login_student')return reply(origin,await studentLogin(req,body));
+   if(action==='login_staff')return reply(origin,await staffLogin(req,body));
+   if(action==='login_student'){try{const result=await studentLogin(req,body);const u=await admin.auth.getUser(result.access_token);await journalLogin(String(body.login||''),u.data.user?.id||null,true,'');return reply(origin,result);}catch(e){await journalLogin(String(body.login||''),null,false,'login_failed');throw e;}}
    const actor=await roleFor(req);
    let result;
    switch(action){
@@ -418,6 +456,7 @@ Deno.serve(async(req:Request)=>{
      case 'set_active':result=await toggleAccount(actor,body);break;
      default:throw new RequestError('Неизвестная операция',400);
    }
+   await journalAction(actor,action,body,result);
    return reply(origin,result);
  }catch(e){
    if(e instanceof RequestError)return reply(origin,{error:e.message},e.status);
