@@ -1,7 +1,6 @@
 import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=12';
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {createInfrastructure} from './infrastructure.js?v=1';
 import {installBulkImport} from './bulk-import-ui.js';
-import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,14 +29,9 @@ async function operation(fn,button){
   catch(err){notice(friendly(err),true);}
   finally{state.busy=false;if(button)button.disabled=false;}
 }
-function createConfigClient(url,key){
-  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url))throw new Error('Некорректный Project URL Supabase.');
-  if(!key.startsWith('sb_publishable_'))throw new Error('Введи только Publishable key (sb_publishable_...).');
-  return createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-}
 async function restore(){
   try{
-    state.client=createConfigClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+    state.client=createInfrastructure({detectSessionInUrl:false});
     const {data,error}=await state.client.auth.getUser();
     if(error || !data?.user)return;
     state.user=data.user;
@@ -48,7 +42,7 @@ async function login(event){
   event.preventDefault();
   const btn=$('loginButton');btn.disabled=true;
   try{
-    state.client=createConfigClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+    state.client=createInfrastructure({detectSessionInUrl:false});
     let data,error;
     if($('loginMode').value==='student'){
       const response=await state.client.functions.invoke('school-accounts', {body:{action:'login_student',login:$('username').value.trim(),password:$('password').value}});
