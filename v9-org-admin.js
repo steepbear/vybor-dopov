@@ -1,6 +1,5 @@
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
-const client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+import {createInfrastructure} from './infrastructure.js?v=1';
+const client=createInfrastructure();
 const $=id=>document.getElementById(id),body=$('content'),dlg=$('editor');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nav=[['home','Главная'],['branches','Филиалы'],['staff','Методологи'],['organization','Моя организация'],['license','Лицензия']];
