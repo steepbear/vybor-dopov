@@ -29,6 +29,18 @@ class RequestError extends Error {status:number;constructor(message:string,statu
 function check(result:any,text='Ошибка базы'):any{
  if(result.error)throw new Error(text+': '+result.error.message);return result.data;
 }
+
+async function requireOrganizationAccess(p:any){
+ if(p.role==='system_admin')return;
+ let oid=p.organization_id;
+ if(p.branch_id){const b=check(await admin.from('branches').select('organization_id').eq('id',p.branch_id).maybeSingle());oid=b?.organization_id;}
+ if(!oid)throw new RequestError('Организация не назначена',403);
+ const o=check(await admin.from('organizations').select('is_active').eq('id',oid).maybeSingle());
+ if(!o?.is_active)throw new RequestError('Организация отключена',403);
+ const l=check(await admin.from('organization_licenses').select('starts_on,ends_on,is_suspended').eq('organization_id',oid).maybeSingle());
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ if(!l||l.is_suspended||today<l.starts_on||today>l.ends_on)throw new RequestError('Нет действующей лицензии',403);
+}
 async function roleFor(req:Request) {
  const bearer=req.headers.get('Authorization')||'';
  if(!bearer.startsWith('Bearer '))throw new RequestError('Требуется вход',401);
@@ -36,6 +48,7 @@ async function roleFor(req:Request) {
  if(error||!data.user)throw new RequestError('Сессия недействительна',401);
  const p=check(await admin.from('profiles').select('role,branch_id,organization_id,is_active').eq('user_id',data.user.id).maybeSingle());
  if(!p || !p.is_active)throw new RequestError('Учётная запись заблокирована или не назначена',403);
+ await requireOrganizationAccess(p);
  return {id:data.user.id,role:p.role,branchId:p.branch_id,organizationId:p.organization_id};
 }
 async function accountForStudent(studentId:string,branchId:string){
@@ -58,8 +71,9 @@ async function studentLogin(req:Request,body:any){
  const lookup=admin.from('student_accounts').select('user_id');
  const a=check(await (/^20[2-9][0-9]_Ф/.test(login)?lookup.eq('login',login):lookup.ilike('login',login)).maybeSingle());
  if(!a)throw new RequestError('Неверный логин или пароль',401);
- const p=check(await admin.from('profiles').select('role,is_active').eq('user_id',a.user_id).maybeSingle());
+ const p=check(await admin.from('profiles').select('role,is_active,branch_id,organization_id').eq('user_id',a.user_id).maybeSingle());
  if(!p||p.role!=='student'||!p.is_active)throw new RequestError('Вход запрещён',403);
+ await requireOrganizationAccess(p);
  const u=check(await admin.auth.admin.getUserById(a.user_id));
  if(!u.user?.email)throw new RequestError('Учётная запись неактивна',403);
  const loginClient=createClient(url,publishable,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -308,7 +322,8 @@ async function systemOverview(actor:any){
   if(ids.length){const q=await admin.from('students').select('id',{count:'exact',head:true}).in('branch_id',ids);if(q.error)throw new Error(q.error.message);students=q.count||0;}
   return {id:o.id,students,branches:ids.length,methodologists:profiles.filter((x:any)=>x.role==='methodologist'&&ids.includes(x.branch_id)).length,administrators:administrators.filter((x:any)=>x.organization_id===o.id).length};
  }));
- return {organizations,branches,administrators,counts};
+ const licenses=check(await admin.from('organization_licenses').select('id,organization_id,starts_on,ends_on,is_suspended,comment,created_at'));
+ return {organizations,branches,administrators,counts,licenses};
 }
 async function createOrganizationAdmin(actor:any,body:any){
  if(actor.role!=='system_admin')throw new RequestError('Недостаточно прав',403);
