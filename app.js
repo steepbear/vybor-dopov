@@ -1,4 +1,4 @@
-import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=13';
+import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=14';
 import {createInfrastructure} from './infrastructure.js?v=1';
 import {installBulkImport} from './bulk-import-ui.js';
 
@@ -59,7 +59,7 @@ async function login(event){
     }
     $('password').value='';if(error)throw error;
     state.user=data.user;
-    await openWorkspace();notice('Вход выполнен.');
+    await openWorkspace();
   }catch(err){notice('Не удалось войти: '+friendly(err),true);}
   finally{btn.disabled=false;}
 }
@@ -74,6 +74,7 @@ async function read(table,columns='*'){
   return all;
 }
 async function openWorkspace(){
+  clearTimeout(noticeTimer);$('message').hidden=true;
   const {data:userData,error:authError}=await state.client.auth.getUser();
   if(authError || !userData?.user)throw new Error('Нет действующей сессии. Войди заново.');
   state.user=userData.user;
