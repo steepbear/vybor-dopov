@@ -30,7 +30,7 @@ function mailSettings(id){return data.mailSettings?.find(x=>x.branch_id===id)||{
 function renderMail(b){
  const m=mailSettings(b.id);
  const rows=[['Состояние',m.enabled?'Включена':'Отключена'],['Имя отправителя',m.sender_name||'—'],['Email отправителя',m.sender_email||'—'],['SMTP-сервер',m.smtp_host||'smtp.yandex.ru'],['Порт / шифрование','465 / TLS'],['Логин',m.smtp_login||'—'],['Пароль приложения',m.has_password?'Сохранён':'Не задан'],['Последняя проверка',m.last_test_at?new Date(m.last_test_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' (МСК) · '+(m.last_test_ok?'Успешно':'Ошибка'):'Не выполнялась']];
- return '<section class="v9-card"><h2>Почта филиала (SMTP)</h2><div class="v9-actions">'+button('edit-mail',b.id,'Настроить SMTP')+'</div>'+table(['Параметр','Значение'],rows.map(x=>'<tr>'+td(x[0])+td(x[1])+'</tr>'))+'<p class="v9-note">Пароль приложения хранится в защищённом хранилище. Тестовая отправка пока не подключена.</p></section>';
+ return '<section class="v9-card"><h2>Почта филиала (SMTP)</h2><div class="v9-actions">'+button('edit-mail',b.id,'Настроить SMTP')+(b.is_active&&m.enabled&&m.has_password?button('test-mail',b.id,'Отправить тестовое письмо'):'')+'</div>'+table(['Параметр','Значение'],rows.map(x=>'<tr>'+td(x[0])+td(x[1])+'</tr>'))+'<p class="v9-note">Пароль приложения хранится в защищённом хранилище. Тестовое письмо отправляется на сохранённый email отправителя.</p></section>';
 }
 function editMail(b){
  const m=mailSettings(b.id);
@@ -73,6 +73,7 @@ function form(title,fields,save){dlg.innerHTML='<form class="admin-form"><h2>'+e
 function credentials(email,password){dlg.innerHTML='<h2>Учётные данные</h2><p>Сохраните пароль: он показывается один раз.</p><p>Логин: <strong>'+esc(email)+'</strong></p><p>Пароль: <strong>'+esc(password)+'</strong></p><button data-close>Закрыть</button>';dlg.showModal();}
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]')){if(!busy)dlg.close();return;}if(busy||!data)return;const n=e.target.closest('[data-nav]');if(n){section=n.dataset.nav;branchDetail='';render();return;}const t=e.target.closest('[data-org-tab]');if(t&&!limited){orgTab=t.dataset.orgTab;render();return;}const a=e.target.closest('[data-cmd]');if(!a||limited)return;const {cmd,id}=a.dataset,b=data.branches.find(x=>x.id===id),u=data.methodologists.find(x=>x.user_id===id);
  if(cmd==='edit-mail'&&b){editMail(b);return;}
+ if(cmd==='test-mail'&&b){const m=mailSettings(b.id);if(!b.is_active||!m.enabled||!m.has_password)return;if(confirm('Отправить тестовое письмо на '+m.sender_email+'?'))run(async()=>{msg('Отправляем тестовое письмо…');const result=await api('test_branch_mail',{id:b.id});await refresh();msg(result.message,!result.ok);});return;}
  if(cmd==='open-branch'&&b){branchDetail=b.id;render();return;}
  if(cmd==='branch-back'){branchDetail='';render();return;}
  if(cmd==='new-branch'||cmd==='edit-branch'){editBranch(b);return;}
