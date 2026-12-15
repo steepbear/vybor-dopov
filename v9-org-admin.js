@@ -1,8 +1,9 @@
 import {createInfrastructure} from './infrastructure.js?v=1';
+import {renderJournal} from './v9-journals.js?v=1';
 const client=createInfrastructure();
 const $=id=>document.getElementById(id),body=$('content'),dlg=$('editor');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nav=[['home','Главная'],['branches','Филиалы'],['staff','Методологи'],['organization','Моя организация'],['license','Лицензия']];
+const nav=[['home','Главная'],['branches','Филиалы'],['staff','Методологи'],['organization','Моя организация'],['license','Лицензия'],['logins','Журнал входов'],['audit','Журнал действий']];
 let data,section='home',busy=false,oid,limited=false,orgTab='general',branchDetail='';
 function checked(r){if(r.error)throw r.error;return r.data;}
 function msg(s='',err=false){$('status').textContent=s;$('status').className='admin-status '+(err?'v9-error':'v9-note');}
@@ -65,6 +66,7 @@ function render(){
  if(section==='branches')renderBranches();
  if(section==='staff')body.innerHTML='<h1>Методологи</h1><div class="v9-actions">'+button('new-staff','','Создать методолога')+'</div><section class="v9-card">'+table(['Email','Филиал','Учётная запись','Действия'],data.methodologists.map(u=>'<tr>'+td(u.email)+td(branchName(u.branch_id))+td(u.is_active?'Активна':'Заблокирована')+'<td><div class="v9-stu-actions">'+button('reset',u.user_id,'Сменить пароль')+button('staff-toggle',u.user_id,u.is_active?'Заблокировать':'Разблокировать')+'</div></td></tr>'))+'</section>';
  if(section==='organization')renderOrganization();
+ if(!limited&&(section==='logins'||section==='audit'))renderJournal({client,body,section,organizations:[data.organization],branches:data.branches});
  if(section==='license'){const l=data.license;body.innerHTML='<h1>Лицензия</h1><section class="v9-card">'+(limited?'<p>Доступ ограничен. Обратитесь к системному администратору.</p>':'')+table(['Параметр','Значение'],[['Номер',l?.id||'—'],['Начало',l?.starts_on||'—'],['Окончание',l?.ends_on||'—'],['Статус',licenseState(l)]].map(r=>'<tr>'+td(r[0])+td(r[1])+'</tr>'))+'</section>';}
  lock(busy);
 }
