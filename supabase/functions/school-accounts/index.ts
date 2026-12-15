@@ -429,6 +429,50 @@ async function journalAction(actor:any,action:string,body:any,result:any){
  check(await admin.from('action_journal').insert({actor_id:actor.id,actor_role:actor.role,organization_id:org,branch_id:branch,operation:action,object_type:String(body.type||action),object_id:String(body.id||result?.user_id||result?.id||'').slice(0,254),changed_fields:[]}));
  }catch{console.error('action journal write failed');}
 }
+
+async function testBranchMail(actor:any,body:any){
+ const b=await ownBranch(actor,String(body.id||''));
+ if(!b.is_active)throw new RequestError('Филиал отключён',403);
+ const m=check(await admin.from('branch_mail_settings').select('smtp_host,smtp_port,encryption,smtp_login,sender_email,enabled,has_password,last_test_attempt').eq('branch_id',b.id).maybeSingle());
+ if(!m?.enabled||!m.has_password)invalid('Сначала сохраните и включите настройки SMTP');
+ const hosts=['smtp.yandex.ru','smtp.mail.ru','smtp.gmail.com','smtp.yandex.com','smtp.timeweb.ru','smtp.beget.com'];
+ const email=String(m.sender_email);
+ if(!hosts.includes(m.smtp_host)||m.smtp_port!==465||m.encryption!=='TLS'||!/^[-a-zA-Z0-9.!#$%&'*+/=?^_`{|}~]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)||email.length>254)invalid('Некорректные настройки SMTP');
+ const now=new Date().toISOString(),cutoff=new Date(Date.now()-60000).toISOString();
+ const claimed=check(await admin.from('branch_mail_settings').update({last_test_attempt:now}).eq('branch_id',b.id).or('last_test_attempt.is.null,last_test_attempt.lt.'+cutoff).select('branch_id').maybeSingle());
+ if(!claimed)throw new RequestError('Повторная проверка доступна через минуту',429);
+ let ok=false,conn:any=null,expired=false,timer:any;
+ try{
+ const pwd=check(await admin.rpc('v9_branch_mail_secret',{p_branch:b.id}));
+ if(typeof pwd!=='string'||!pwd)throw Error('Missing password');
+ const enc=new TextEncoder(),dec=new TextDecoder();
+ const b64=(v:string)=>btoa(Array.from(enc.encode(v),x=>String.fromCharCode(x)).join(''));
+ const send=async()=>{
+  conn=await Deno.connectTls({hostname:m.smtp_host,port:465});
+  if(expired){conn.close();throw Error('Timeout');}
+  let buf='';
+  const response=async(expected:number[])=>{
+   for(let i=0;i<100;i++){
+    let pos=buf.indexOf('\r\n');
+    while(pos<0){const bytes=new Uint8Array(4096),n=await conn.read(bytes);if(!n)throw Error('Closed');buf+=dec.decode(bytes.subarray(0,n));if(buf.length>32768)throw Error('Response too long');pos=buf.indexOf('\r\n');}
+    const line=buf.slice(0,pos);buf=buf.slice(pos+2);
+    if(!/^\d{3}[ -]/.test(line))throw Error('Invalid SMTP response');
+    if(line[3]===' '){if(!expected.includes(Number(line.slice(0,3))))throw Error('SMTP rejected');return;}
+   }throw Error('Response too long');
+  };
+  const write=async(v:string)=>{const bytes=enc.encode(v+'\r\n');let i=0;while(i<bytes.length){const n=await conn.write(bytes.subarray(i));if(!n)throw Error('Closed');i+=n;}};
+  const cmd=async(v:string,c:number[])=>{await write(v);await response(c);};
+  await response([220]);await cmd('EHLO localhost',[250]);await cmd('AUTH LOGIN',[334]);await cmd(b64(String(m.smtp_login)),[334]);await cmd(b64(pwd),[235]);
+  await cmd('MAIL FROM:<'+email+'>',[250]);await cmd('RCPT TO:<'+email+'>',[250,251]);await cmd('DATA',[354]);
+  const msg=['From: <'+email+'>','To: <'+email+'>','Subject: =?UTF-8?B?'+b64('Выбор допов — проверка SMTP')+'?=','Date: '+new Date().toUTCString(),'Message-ID: <'+crypto.randomUUID()+'@'+email.split('@')[1]+'>','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',b64('Тестовое письмо сервиса «Выбор допов». Почтовый сервер принял сообщение.'),'.'].join('\r\n');
+  await cmd(msg,[250]);
+ };
+ await Promise.race([send(),new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;try{conn?.close();}catch{}reject(Error('Timeout'));},15000);})]);ok=true;
+ }catch{/* Never log SMTP responses or credentials. */}finally{clearTimeout(timer);try{conn?.close();}catch{}}
+ check(await admin.from('branch_mail_settings').update({last_test_at:new Date().toISOString(),last_test_ok:ok}).eq('branch_id',b.id).eq('last_test_attempt',now));
+ return {ok,message:ok?'SMTP-сервер принял тестовое письмо':'Не удалось отправить письмо. Проверьте настройки и доступность SMTP.'};
+}
+
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('Origin');
  if(origin && !allowedOrigins.includes(origin))return reply(null,{error:'Origin not allowed'},403);
@@ -443,6 +487,7 @@ Deno.serve(async(req:Request)=>{
    switch(action){
      case 'list':result=await list(actor);break;
      case 'system_overview':result=await systemOverview(actor);break;
+     case 'test_branch_mail':result=await testBranchMail(actor,body);break;
      case 'organization_overview':result=await organizationOverview(actor);break;
      case 'update_branch':result=await updateBranch(actor,body);break;
      case 'create_organization_admin':result=await createOrganizationAdmin(actor,body);break;
