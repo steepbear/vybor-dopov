@@ -40,3 +40,22 @@ body{margin:0}.v9-workspace [hidden]{display:none!important}.v9-content .admin-f
 .v9-main button.admin-text-link{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font-weight:650;text-align:left}.v9-main button.admin-text-link:hover:not(:disabled){background:none;color:inherit}.v9-workspace dialog h2{margin-top:0}.v9-workspace dialog .v9-actions{justify-content:flex-end}
 
 .v9-workspace tr[data-cmd="open-branch"],.v9-workspace tr[data-branch-view]{cursor:pointer}.v9-workspace tr[data-cmd="open-branch"]:hover td,.v9-workspace tr[data-branch-view]:hover td,.v9-workspace tr[data-cmd="open-branch"]:focus-visible td,.v9-workspace tr[data-branch-view]:focus-visible td{background:#f0f5ff}
+
+
+/* Journal retention: independent, full-width working blocks. */
+.v9-content .retention-heading{font-size:20px;margin:28px 0 12px}
+.retention-card .retention-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.retention-card .retention-head h2{margin:0}
+.retention-card .retention-fields{display:flex;align-items:flex-end;flex-wrap:wrap;gap:16px;margin:16px 0}
+.retention-card .retention-fields label{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%;font-size:13px;color:#59677c}
+.retention-card .retention-fields input,.retention-card .retention-fields select{width:220px;max-width:100%;min-height:38px}
+.retention-card .retention-check{display:flex;align-items:center;gap:8px;margin:18px 0}
+.retention-card .retention-check input{width:16px;height:16px;margin:0;accent-color:#4564d7}
+.retention-card .retention-meta{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:8px 16px;margin:18px 0;color:#182438}
+.retention-card .retention-meta dt{color:#59677c}
+.retention-card .retention-meta dd{margin:0;overflow-wrap:anywhere}
+.retention-card .retention-actions{margin:18px 0 0;padding-top:14px;border-top:1px solid #edf0f5}
+.retention-card .retention-warning{color:#991b1b;font-size:13px;margin:12px 0}
+.v9-main .retention-card button[data-retention=delete]{color:#b91c1c}
+.v9-main .retention-card button[data-retention=delete]:hover:not(:disabled){background:#fff1f2;border-color:#e8a5ad}
+@media(max-width:760px){.retention-card .retention-meta{grid-template-columns:1fr;gap:4px}.retention-card .retention-meta dd{margin-bottom:8px}.retention-card .retention-fields label{flex:1 1 180px}.retention-card .retention-fields input,.retention-card .retention-fields select{width:100%}}
