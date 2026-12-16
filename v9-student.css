@@ -1,0 +1,35 @@
+body:has(#v9Student:not([hidden])){background:#f5f7fb;color:#182438}
+body:has(#v9Student:not([hidden])) .topbar{background:#19263c;color:#e9effb;border:0}
+body:has(#v9Student:not([hidden])) .topbar-content{max-width:none;padding:12px 25px}
+body:has(#v9Student:not([hidden])) .brand-name,body:has(#v9Student:not([hidden])) #identity{color:#e9effb}
+body:has(#v9Student:not([hidden])) .site-footer{display:none}
+body:has(#v9Student:not([hidden])) main.shell{max-width:none;width:100%;padding:0}
+#v9Student{box-sizing:border-box;width:100%;padding:25px;font:14px/1.5 system-ui,sans-serif;color:#182438}
+#v9Student[hidden]{display:none!important}
+#v9Student h1{font-size:27px;margin:0 0 7px}#v9Student h2{font-size:17px;margin:0}#v9Student p{margin:4px 0;color:#59677c}
+.stu-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.stu-card{background:white;border:1px solid #e0e6f0;border-radius:12px;padding:18px;margin:16px 0;min-width:0}
+.stu-week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:16px}
+.stu-day{background:#f5f7fb;border-radius:7px;padding:8px;min-height:100px;min-width:0}
+.stu-day>b{display:block;text-align:center;margin-bottom:8px}
+.stu-event{padding:7px;margin:5px 0;border-radius:5px;overflow-wrap:anywhere}
+#v9Student small{display:block;font-size:12px;color:#59677c}
+#v9Student .stu-selected{background:#e8eefb;color:#294c9e}
+#v9Student .stu-oly{background:#fff1d6;color:#854d0e}
+#v9Student .stu-conflict{background:#fee2e2;color:#b91c1c}
+#v9Student .stu-danger{color:#b91c1c}#v9Student .stu-gold{color:#854d0e}
+.stu-desktop{overflow:auto;margin:14px 0}
+#v9Student table{width:100%;min-width:700px;border-collapse:collapse;text-align:left}
+#v9Student td,#v9Student th{padding:11px 10px;border-bottom:1px solid #edf0f5}
+#v9Student th{background:#f8fafc;font-size:12px;color:#59677c}
+#v9Student th:not(:nth-child(2)),#v9Student td:not(:nth-child(2)){text-align:center}
+#v9Student tr:hover td{background:#f0f5ff}
+#v9Student tr.stu-oly-row td:nth-child(2){background:#fff8e8}
+.stu-slot{display:inline-block;white-space:nowrap;background:#f5f7fb;border-radius:5px;padding:5px 7px;margin:2px;font-size:12px}
+#v9Student input[type=checkbox]{accent-color:#4564d7;width:18px;height:18px;vertical-align:middle;cursor:pointer}
+#v9Student button{font:inherit;cursor:pointer;border:1px solid #cbd5e1;border-radius:7px;padding:9px 14px;background:white;color:#294c9e}
+#v9Student .stu-save{background:#4564d7;color:white;border-color:#4564d7}
+#v9Student button:disabled{background:#edf0f5;color:#929baa;border-color:#dce2eb;cursor:not-allowed}
+.stu-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.stu-legend span{padding:4px 8px;border-radius:5px;font-size:12px}
+.stu-mobile{display:none}
+@media(max-width:760px){#v9Student{padding:14px}.stu-card{padding:14px}.stu-week{grid-template-columns:1fr}.stu-day{min-height:0;display:grid;grid-template-columns:40px 1fr;align-items:center;gap:4px}.stu-day>b{text-align:left;margin:0}.stu-event{grid-column:2;margin:0}.stu-desktop{display:none}.stu-mobile{display:grid;gap:9px;margin-top:12px}.stu-mobile article{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #e0e6f0;border-radius:7px;padding:10px}.stu-mobile article.stu-oly-row{background:#fffbeb}.stu-mobile button{flex-shrink:0}}
