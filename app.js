@@ -1,4 +1,5 @@
 import {showWorkspace,destroyWorkspace} from './v9-workspace.js?v=14';
+import {showStudent,destroyStudent} from './v9-student.js?v=1';
 import {createInfrastructure} from './infrastructure.js?v=1';
 import {installBulkImport} from './bulk-import-ui.js';
 
@@ -91,15 +92,16 @@ async function openWorkspace(){
   $('loginView').hidden=true;$('topUser').hidden=false;
   $('identity').textContent=`${profile.role==='methodologist'?'Методолог':'Ученик'} · ${branch.name}`;
   $('adminView').hidden=profile.role!=='methodologist';
-  $('studentView').hidden=profile.role!=='student';
+  $('studentView').hidden=true;
+  $('v9Student').hidden=profile.role!=='student';
   if(profile.role==='methodologist'){
     $('adminView').hidden=true;
     await showWorkspace({client:state.client,branch,logout});return;
   }
-  await reload();
+  await showStudent({client:state.client,branch,root:$('v9Student')});
 }
 async function logout(){
-  destroyWorkspace();
+  destroyWorkspace();destroyStudent();$('v9Student').hidden=true;
   if(state.client)await state.client.auth.signOut();
   state.user=null;state.profile=null;state.branch=null;state.myStudent=null;
   $('topUser').hidden=true;$('studentView').hidden=true;$('adminView').hidden=true;$('loginView').hidden=false;
@@ -382,7 +384,7 @@ $('loginMode').addEventListener('input',syncLoginMode);
 window.addEventListener('pageshow',syncLoginMode);
 syncLoginMode();
 $('logout').addEventListener('click',logout);
-$('refresh').addEventListener('click',()=>operation(async()=>{},$('refresh')));
+$('refresh').addEventListener('click',async()=>{if(state.profile?.role==='student'){if(!confirm('Обновить расписание? Несохранённые изменения будут потеряны.'))return;await showStudent({client:state.client,branch:state.branch,root:$('v9Student')});return;}await operation(async()=>{},$('refresh'));});
 $('adminGrade').addEventListener('change',event=>{if(!bulkImport.clear()){event.target.value=String(state.grade);return;}state.grade=Number(event.target.value);renderAdmin();});
 document.querySelectorAll('[data-panel="students"]').forEach(button=>button.addEventListener('click',()=>{state.panel='students';renderAdmin();}));
 document.querySelectorAll('[data-report]').forEach(button=>button.addEventListener('click',()=>{state.report=button.dataset.report;document.querySelectorAll('[data-report]').forEach(b=>b.classList.toggle('active',b===button));renderSummary();}));
