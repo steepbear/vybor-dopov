@@ -16,7 +16,7 @@ export async function showStudent({client,branch,root}){
  function render(){
  if(current!==ctx)return;
  if(!data){root.innerHTML='<div class="stu-card" role="status">'+(error?esc(error)+' <button data-stu-retry>Повторить</button>':'Загрузка расписания…')+'</div>';return;}
- const rows=groups().filter(g=>!only||chosen.has(g.id)||g.kind==='olympiad');
+ const rows=groups().filter(g=>!only||chosen.has(g.id)||g.kind==='olympiad').sort((a,b)=>Number(b.kind==='olympiad')-Number(a.kind==='olympiad'));
  const enabled=g=>editable()&&(chosen.has(g.id)||!clashes(g));
  const caption=g=>esc(g.name)+'<small>'+esc(g.group_name)+(g.kind==='olympiad'?' · Олимпиада':'')+'</small>';
  const status=g=>!chosen.has(g.id)&&clashes(g)?'<small class="stu-danger">Пересечение: '+esc(conflict(g,g.sessions.find(s=>conflict(g,s)))?.name)+'</small>':g.kind==='olympiad'?'<small class="stu-gold">'+(chosen.has(g.id)?'Подтверждена':'Назначена школой')+'</small>':'';
