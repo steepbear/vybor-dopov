@@ -362,17 +362,51 @@ export async function showWorkspace({client,branch,logout}){
  olyBusy=true;olyNotice='Сохранение…';olyError=false;render();try{const r=await query;if(r.error)throw r.error;if(!r.data?.length)throw Error('Не получено подтверждение изменения');olyNotice=message;olyMarked.clear();olyTab='members';await load();}catch(e){olyError=true;olyNotice=String(e.message||e);}finally{olyBusy=false;if(!dead)render();}
  }
 
- const reportList=[['olympiads','Участие в олимпиадах',true],['electives','Наполняемость допов',false],['classes','Наполняемость классов',true],['students','Список учеников',true],['choice','Контроль выбора допов',false],['load','Индивидуальная нагрузка',false],['conflicts','Контроль расписания',false]];
+ const reportList=[['olympiads','Участие в олимпиадах',true],['electives','Наполняемость допов',true],['classes','Наполняемость классов',true],['students','Список учеников',true],['choice','Контроль выбора допов',true],['load','Индивидуальная нагрузка',true],['conflicts','Контроль расписания',true]];
  let reportKey='olympiads',reportGrade='all',reportClass='all',reportSearch='',reportStatus='all',reportGroup='all',reportSort=0,reportDir=1;
  function reportPupils(){return students().filter(p=>(reportGrade==='all'||Number(p.doc?.grade)===Number(reportGrade))&&(reportClass==='all'||(reportClass==='unassigned'?!p.doc:p.doc?.id===reportClass)));}
  function reportData(){
  const ps=reportPupils(),q=reportSearch.trim().toLowerCase(),people=ps.filter(p=>personSearch(p).includes(q)),gm=new Map(olyGroups().map(g=>[g.id,g])),pm=new Map(ps.map(p=>[p.id,p]));
  let heads=[],rows=[],summary=[];
+ const allGroups=groups(),rg=orderedGroups(allGroups.filter(g=>g.kind==='regular')),allMap=new Map(allGroups.map(g=>[g.id,g]));
+ const enrolled=ps.filter(p=>p.doc),enrolledIds=new Set(enrolled.map(p=>p.id));
+ const regular=data.regularSelections.filter(a=>a.year_start===year&&enrolledIds.has(a.student_id)&&allMap.get(a.group_id)?.kind==='regular');
+ const assigned=olyAssignments().filter(a=>enrolledIds.has(a.student_id)&&allMap.get(a.group_id)?.kind==='olympiad');
+ const accepted=assigned.filter(a=>a.confirmed_at);
+ const byPupil=new Map(),byGroup=new Map(),bySession=new Map();
+ for(const a of [...regular,...accepted]){if(!byPupil.has(a.student_id))byPupil.set(a.student_id,new Set());byPupil.get(a.student_id).add(a.group_id);if(!byGroup.has(a.group_id))byGroup.set(a.group_id,new Set());byGroup.get(a.group_id).add(a.student_id);}
+ for(const t of data.sessions){if(!allMap.has(t.group_id))continue;if(!bySession.has(t.group_id))bySession.set(t.group_id,[]);bySession.get(t.group_id).push(t);}
+ const pupilGroups=p=>[...(byPupil.get(p.id)||[])].map(id=>allMap.get(id));
+ const eligible=(g,p)=>!!p.doc&&(!g.grade_targets?.length||g.grade_targets.map(Number).includes(Number(p.doc.grade)));
+ const groupText=g=>groupName(g)+' / '+g.group_name;
+ const matchPupil=p=>personSearch(p).includes(q);
+ const overlap=(a,b)=>a.weekday===b.weekday&&a.time_from<b.time_to&&b.time_from<a.time_to;
+ const range=t=>t.time_from.slice(0,5)+'–'+t.time_to.slice(0,5);
  if(reportKey==='olympiads'){
  heads=['Ученик','Класс','Олимпиада','Группа','Участие'];
  const aa=olyAssignments().filter(a=>pm.has(a.student_id)&&gm.has(a.group_id)&&(reportGroup==='all'||a.group_id===reportGroup)&&(reportStatus==='all'||(reportStatus==='confirmed'?!!a.confirmed_at:!a.confirmed_at))).filter(a=>{const p=pm.get(a.student_id),g=gm.get(a.group_id);return (personSearch(p)+' '+groupName(g)+' '+g.group_name).toLowerCase().includes(q);});
  rows=aa.map(a=>{const p=pm.get(a.student_id),g=gm.get(a.group_id);return {cells:[personLabel(p),classLabel(p),groupName(g),g.group_name,a.confirmed_at?'Подтверждено':'Ожидает подтверждения']};});
  summary=[['Назначено участий',aa.length],['Подтверждено',aa.filter(a=>a.confirmed_at).length],['Ожидают',aa.filter(a=>!a.confirmed_at).length],['Уникальных учеников',new Set(aa.map(a=>a.student_id)).size]];
+ }else if(reportKey==='electives'){
+ heads=['Доп','Группа','Параллели','Записано учеников'];
+ const gg=rg.filter(g=>(reportGroup==='all'||g.id===reportGroup)&&(reportGrade==='all'||!g.grade_targets?.length||g.grade_targets.map(Number).includes(Number(reportGrade)))&&(reportClass==='all'||enrolled.some(p=>eligible(g,p)))&&groupText(g).toLowerCase().includes(q));
+ rows=gg.map(g=>({cells:[groupName(g),g.group_name,g.grade_targets?.length?g.grade_targets.join(', '):'Все 1–4',byGroup.get(g.id)?.size||0]}));
+ summary=[['Групп',gg.length],['Записей',rows.reduce((n,r)=>n+r.cells[3],0)],['Уникальных учеников',new Set(gg.flatMap(g=>[...(byGroup.get(g.id)||[])])).size]];
+ }else if(reportKey==='choice'){
+ heads=['Ученик','Класс','Выбрано допов','Олимпиад подтверждено','Олимпиад ожидают','Можно добавить допов'];
+ const pp=enrolled.filter(matchPupil).filter(p=>reportStatus==='all'||(reportStatus==='chosen'?pupilGroups(p).some(g=>g.kind==='regular'):!pupilGroups(p).some(g=>g.kind==='regular')));
+ rows=pp.map(p=>{const gg=pupilGroups(p),busy=gg.flatMap(g=>bySession.get(g.id)||[]),available=rg.filter(g=>eligible(g,p)&&!gg.includes(g)&&(bySession.get(g.id)||[]).length&&(bySession.get(g.id)||[]).every(t=>!busy.some(b=>overlap(b,t)))).length;return {cells:[personLabel(p),classLabel(p),gg.filter(g=>g.kind==='regular').length,gg.filter(g=>g.kind==='olympiad').length,assigned.filter(a=>a.student_id===p.id&&!a.confirmed_at).length,available]};});
+ summary=[['Учеников',rows.length],['Есть допы',rows.filter(r=>r.cells[2]>0).length],['Без допов',rows.filter(r=>r.cells[2]===0).length],['Можно добавить',rows.filter(r=>r.cells[5]>0).length]];
+ }else if(reportKey==='load'){
+ heads=['Ученик','Класс','Допов','Олимпиад','Занятий в неделю','Минут в неделю'];
+ const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};
+ rows=enrolled.filter(matchPupil).map(p=>{const gg=pupilGroups(p),ss=gg.flatMap(g=>bySession.get(g.id)||[]);return {cells:[personLabel(p),classLabel(p),gg.filter(g=>g.kind==='regular').length,gg.filter(g=>g.kind==='olympiad').length,ss.length,ss.reduce((n,t)=>n+mins(t.time_to)-mins(t.time_from),0)]};});
+ summary=[['Учеников',rows.length],['Занятий в неделю',rows.reduce((n,r)=>n+r.cells[4],0)],['Минут в неделю',rows.reduce((n,r)=>n+r.cells[5],0)]];
+ }else if(reportKey==='conflicts'){
+ heads=['Ученик','Класс','День','Первое занятие','Время','Второе занятие','Время'];
+ const dd=['','ПН','ВТ','СР','ЧТ','ПТ'],affected=new Set();
+ for(const p of enrolled.filter(matchPupil)){const ss=pupilGroups(p).flatMap(g=>(bySession.get(g.id)||[]).map(t=>({...t,g})));for(let i=0;i<ss.length;i++)for(let j=i+1;j<ss.length;j++){const a=ss[i],b=ss[j];if(a.g.id!==b.g.id&&overlap(a,b)){affected.add(p.id);rows.push({cells:[personLabel(p),classLabel(p),dd[a.weekday],groupText(a.g),range(a),groupText(b.g),range(b)]});}}}
+ summary=[['Проверено учеников',enrolled.filter(matchPupil).length],['Пересечений',rows.length],['Учеников с пересечениями',affected.size]];
  }else if(reportKey==='classes'){
  heads=['Класс','Параллель','Учеников','Активный доступ','Заблокированы','Нет доступа'];
  const docs=sortedClasses().filter(d=>(reportGrade==='all'||Number(d.grade)===Number(reportGrade))&&(reportClass==='all'||d.id===reportClass)&&(d.grade+d.class_letter).toLowerCase().includes(q));
@@ -396,8 +430,8 @@ export async function showWorkspace({client,branch,logout}){
  if(reportClass!=='all'&&reportClass!=='unassigned'&&!docs.some(d=>d.id===reportClass))reportClass='all';
  const classes=[['all','Все классы'],...docs.map(d=>[d.id,d.grade+d.class_letter]),...(reportKey==='students'&&reportGrade==='all'?[['unassigned','Не распределены']]:[])];
  if(!classes.some(x=>x[0]===reportClass))reportClass='all';
- const statuses=reportKey==='olympiads'?[['all','Все статусы участия'],['confirmed','Подтверждено'],['pending','Ожидает подтверждения']]:[['all','Все состояния доступа'],['Активен','Активен'],['Заблокирован','Заблокирован'],['Нет доступа','Нет доступа']];
- content.innerHTML+='<section class="v9-card"><div class="v9-actions" style="justify-content:space-between;align-items:center;margin-top:0"><h2 style="margin:0">'+esc(item[1])+'</h2><button class="v9-button" data-report-cmd="export">Выгрузить Excel</button></div><div class="v9-filters"><input data-v9="reportSearch" placeholder="'+(reportKey==='classes'?'Поиск класса':reportKey==='olympiads'?'Поиск ученика / олимпиады':'Поиск ученика / логина')+'" value="'+esc(reportSearch)+'">'+sel('reportGrade',grades,reportGrade)+sel('reportClass',classes,reportClass)+(reportKey!=='classes'?sel('reportStatus',statuses,reportStatus):'')+(reportKey==='olympiads'?sel('reportGroup',[['all','Все олимпиады'],...olyGroups().map(g=>[g.id,groupName(g)+' / '+g.group_name])],reportGroup):'')+'<button data-report-cmd="reset">Сбросить фильтры</button></div><div data-v9="reportSummary" class="v9-metrics"></div><p data-v9="reportCount"></p><div data-v9="reportRows"></div>'+note(reportKey==='classes'?'Нажмите на класс, чтобы открыть список его учеников.':reportKey==='olympiads'?'Подтверждение учеником будет доступно после подключения кабинета ученика V9.':'Нераспределённые — ученики филиала без класса в выбранном году.')+'</section>';updateReportRows();
+ const statuses=reportKey==='choice'?[['all','Все ученики'],['chosen','Есть выбранные допы'],['empty','Нет выбранных допов']]:reportKey==='olympiads'?[['all','Все статусы участия'],['confirmed','Подтверждено'],['pending','Ожидает подтверждения']]:[['all','Все состояния доступа'],['Активен','Активен'],['Заблокирован','Заблокирован'],['Нет доступа','Нет доступа']];
+ content.innerHTML+='<section class="v9-card"><div class="v9-actions" style="justify-content:space-between;align-items:center;margin-top:0"><h2 style="margin:0">'+esc(item[1])+'</h2><button class="v9-button" data-report-cmd="export">Выгрузить Excel</button></div><div class="v9-filters"><input data-v9="reportSearch" placeholder="'+(reportKey==='classes'?'Поиск класса':reportKey==='olympiads'?'Поиск ученика / олимпиады':reportKey==='electives'?'Поиск допа / группы':'Поиск ученика / логина')+'" value="'+esc(reportSearch)+'">'+sel('reportGrade',grades,reportGrade)+sel('reportClass',classes,reportClass)+(['olympiads','students','choice'].includes(reportKey)?sel('reportStatus',statuses,reportStatus):'')+(['olympiads','electives'].includes(reportKey)?sel('reportGroup',[['all',reportKey==='olympiads'?'Все олимпиады':'Все допы'],...(reportKey==='olympiads'?olyGroups():orderedGroups(groups().filter(g=>g.kind==='regular'))).map(g=>[g.id,groupName(g)+' / '+g.group_name])],reportGroup):'')+'<button data-report-cmd="reset">Сбросить фильтры</button></div><div data-v9="reportSummary" class="v9-metrics"></div><p data-v9="reportCount"></p><div data-v9="reportRows"></div>'+note(reportKey==='classes'?'Нажмите на класс, чтобы открыть список его учеников.':reportKey==='olympiads'?'Учитываются назначения и подтверждения учениками в выбранном учебном году.':reportKey==='students'?'Нераспределённые — ученики филиала без класса в выбранном году.':reportKey==='choice'?'Отсутствие допов не означает, что ученик не сохранял выбор: пустой выбор допустим.':reportKey==='electives'?'Учитываются сохранённые обычные допы; олимпиады отражены в отдельном отчёте.':'Учитываются сохранённые допы и подтверждённые олимпиады.')+'</section>';updateReportRows();
  }
  function updateReportRows(){const out=by('reportRows');if(!out)return;const {heads,rows,summary}=reportData();
  by('reportSummary').innerHTML=summary.map(([l,n])=>'<div class="v9-metric"><strong>'+n+'</strong><small>'+esc(l)+'</small></div>').join('');
@@ -433,8 +467,8 @@ export async function showWorkspace({client,branch,logout}){
  async function load(){
  const seq=++request;loading=true;loadError='';by('refresh').disabled=true;if(!data)render();
  try{
- const read=async(t,c)=>{const r=await client.from(t).select(c);if(r.error)throw r.error;return r.data||[];};
- const [accounts,docs,enrollments,electives,schedules,groups,sessions,slots,academicYears,olympiadAssignments]=await Promise.all([
+ const read=async(t,c)=>{const rows=[];const keys=c.split(',').filter(k=>['id','group_id','student_id','document_id','weekday','slot_id'].includes(k));for(let start=0;;start+=500){let q=client.from(t).select(c);for(const k of keys)q=q.order(k,{ascending:true});const r=await q.range(start,start+499);if(r.error)throw r.error;rows.push(...(r.data||[]));if(!r.data||r.data.length<500)return rows;}};
+ const [accounts,docs,enrollments,electives,schedules,groups,sessions,slots,academicYears,olympiadAssignments,regularSelections]=await Promise.all([
  client.functions.invoke('school-accounts',{body:{action:'list'}}),
  read('v9_class_documents','id,branch_id,year_start,grade,class_letter,status'),
  read('v9_class_enrollments','document_id,student_id,branch_id,year_start'),
@@ -444,13 +478,14 @@ export async function showWorkspace({client,branch,logout}){
  read('v9_schedule_sessions','group_id,weekday,slot_id,time_from,time_to'),
  read('time_slots','id,time_from,time_to'),
  read('v9_academic_years','id,branch_id,year_start,status'),
- read('v9_olympiad_assignments','group_id,student_id,branch_id,year_start,assigned_at,confirmed_at')
+ read('v9_olympiad_assignments','group_id,student_id,branch_id,year_start,assigned_at,confirmed_at'),
+ read('v9_regular_selections','group_id,student_id,branch_id,year_start')
  ]);
  if(dead||seq!==request)return;if(accounts.error||accounts.data?.error)throw Error(accounts.data?.error||accounts.error.message);
  const own=rows=>rows.filter(r=>r.branch_id===branch.id);
  const ownGroups=own(groups),ids=new Set(ownGroups.map(g=>g.id));
  const firstLoad=!data;
- data={olympiadAssignments:own(olympiadAssignments),academicYears:own(academicYears),students:accounts.data.students||[],docs:own(docs),enrollments:own(enrollments),electives:own(electives),schedules:own(schedules),groups:ownGroups,slots:slots.sort((a,b)=>a.id-b.id),sessions:sessions.filter(s=>ids.has(s.group_id))};
+ data={regularSelections:own(regularSelections),olympiadAssignments:own(olympiadAssignments),academicYears:own(academicYears),students:accounts.data.students||[],docs:own(docs),enrollments:own(enrollments),electives:own(electives),schedules:own(schedules),groups:ownGroups,slots:slots.sort((a,b)=>a.id-b.id),sessions:sessions.filter(s=>ids.has(s.group_id))};
  const years=data.academicYears.map(a=>a.year_start).sort((a,b)=>b-a);if(firstLoad||!years.includes(year))year=activeYear()?.year_start??years[0]??dateYear();
  by('year').disabled=!years.length;by('year').innerHTML=years.map(y=>'<option value="'+y+'">'+y+'/'+(y+1)+'</option>').join('');by('year').value=String(year);render();
  }catch(e){if(!dead&&seq===request){data=null;loading=false;loadError=String(e.message||e);render();}}
