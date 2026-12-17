@@ -40,7 +40,7 @@ async function restore(){
 }
 async function login(event){
   event.preventDefault();
-  const btn=$('loginButton');btn.disabled=true;
+  const btn=$('loginButton');btn.disabled=true;btn.textContent='Вход…';notice('Выполняется вход…');
   try{
     state.client=createInfrastructure({detectSessionInUrl:false});
     let data,error;
@@ -61,7 +61,7 @@ async function login(event){
     state.user=data.user;
     await openWorkspace();
   }catch(err){notice('Не удалось войти: '+friendly(err),true);}
-  finally{btn.disabled=false;}
+  finally{btn.disabled=false;btn.textContent='Войти';}
 }
 async function read(table,columns='*'){
   // Данные фильтруются RLS на сервере. Клиент дополнительно фильтрует область.
@@ -376,7 +376,11 @@ async function confirmChoice(){
   await operation(async()=>{const {error}=await state.client.rpc('confirm_student_choice');if(error)throw error;},$('confirmSelection'));
 }
 $('loginForm').addEventListener('submit',login);
-$('loginMode').addEventListener('change',e=>{const isStudent=e.target.value==='student';$('emailField').hidden=isStudent;$('usernameField').hidden=!isStudent;$('email').required=!isStudent;$('username').required=isStudent;});
+function syncLoginMode(){const isStudent=$('loginMode').value==='student';$('emailField').hidden=isStudent;$('usernameField').hidden=!isStudent;$('email').disabled=isStudent;$('username').disabled=!isStudent;$('email').required=!isStudent;$('username').required=isStudent;}
+$('loginMode').addEventListener('change',syncLoginMode);
+$('loginMode').addEventListener('input',syncLoginMode);
+window.addEventListener('pageshow',syncLoginMode);
+syncLoginMode();
 $('logout').addEventListener('click',logout);
 $('refresh').addEventListener('click',()=>operation(async()=>{},$('refresh')));
 $('adminGrade').addEventListener('change',event=>{if(!bulkImport.clear()){event.target.value=String(state.grade);return;}state.grade=Number(event.target.value);renderAdmin();});
