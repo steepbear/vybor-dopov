@@ -362,7 +362,7 @@ export async function showWorkspace({client,branch,logout}){
  olyBusy=true;olyNotice='Сохранение…';olyError=false;render();try{const r=await query;if(r.error)throw r.error;if(!r.data?.length)throw Error('Не получено подтверждение изменения');olyNotice=message;olyMarked.clear();olyTab='members';await load();}catch(e){olyError=true;olyNotice=String(e.message||e);}finally{olyBusy=false;if(!dead)render();}
  }
 
- const reportList=[['olympiads','Участие в олимпиадах',true],['electives','Наполняемость допов',true],['classes','Наполняемость классов',true],['students','Список учеников',true],['choice','Контроль выбора допов',true],['load','Индивидуальная нагрузка',true],['conflicts','Контроль расписания',true]];
+ const reportList=[['olympiads','Участие в олимпиадах',true],['electives','Наполняемость допов',true],['classes','Наполняемость классов',true],['students','Список учеников',true],['choice','Контроль выбора допов',true],['load','Индивидуальная нагрузка',true]];
  let reportKey='olympiads',reportGrade='all',reportClass='all',reportSearch='',reportStatus='all',reportGroup='all',reportSort=0,reportDir=1;
  function reportPupils(){return students().filter(p=>(reportGrade==='all'||Number(p.doc?.grade)===Number(reportGrade))&&(reportClass==='all'||(reportClass==='unassigned'?!p.doc:p.doc?.id===reportClass)));}
  function reportData(){
