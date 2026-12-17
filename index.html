@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#19263c"><title>Выбор допов</title><link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="live.css"><script type="module" src="app.js?v=20261217-1"></script><style>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#19263c"><title>Выбор допов</title><link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="live.css"><link rel="stylesheet" href="v9-student.css?v=1"><script type="module" src="app.js?v=20261217-2"></script><style>
 /* Shared visual language of the working V9 cabinets, scoped to sign-in. */
 body:has(#loginView:not([hidden])){background:#f5f7fb;color:#182438;min-height:100vh}
 body:has(#loginView:not([hidden])) .topbar{background:#19263c;border:0;color:#e9effb}
@@ -34,6 +34,7 @@ body:has(#loginView:not([hidden])) #message{max-width:380px;margin:20px auto 0}
 <button type="submit" id="loginButton" class="btn primary">Войти</button>
 </form>
 </section>
+<section id="v9Student" hidden></section>
 <section id="studentView" hidden>
 <div class="page-intro"><div><div class="overline">Личный кабинет ученика</div><h1>Собери своё расписание</h1><p>Выбирай подходящие группы. Время проверяется и на экране, и в базе данных.</p></div></div>
 <div class="student-selector card"><div class="student-meta" id="studentMeta"></div><div id="studentStatus" class="status-label"></div></div>
