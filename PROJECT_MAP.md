@@ -7,7 +7,7 @@
 | Задача | Начать с | Дополнительные зависимости по необходимости |
 |---|---|---|
 | Общая стартовая страница, вход, выход | index.html, app.js | infrastructure.js, supabase-config.js, style.css, live.css |
-| Кабинет ученика, выбор и подтверждение | app.js | index.html, school-accounts, фактическая схема БД |
+| Кабинет ученика, выбор и подтверждение | v9-student.js, app.js | index.html, school-accounts, фактическая схема БД |
 | Кабинет методолога | v9-workspace.js | app.js, общие стили, соответствующий RPC |
 | Главная, учебные годы | v9-workspace.js: academicYearsPanel, academicYearAction, renderDashboard | фактическая схема года |
 | Ученики | v9-workspace.js: renderStudents, accountAction | accounts.js, v9-registry-editor.js, school-accounts |
@@ -21,6 +21,7 @@
 | Администратор организации | organization-admin.html, v9-org-admin.js | общие административные стили, school-accounts |
 | Журналы | v9-journals.js | вызывающий кабинет и серверные контракты |
 | Серверные операции с учётными записями и администрирование | supabase/functions/school-accounts/index.ts | действующие RLS/RPC/схема |
+| Автоматизация приёмки | tests/acceptance/, playwright.config.cjs | .github/workflows/acceptance.yml, docs/acceptance.md |
 | Общий дизайн | UI_STANDARD.md, style.css, live.css | CSS соответствующей страницы |
 
 school-accounts выше означает supabase/functions/school-accounts/index.ts. Названия функций служат поисковыми якорями, не номерами строк.
