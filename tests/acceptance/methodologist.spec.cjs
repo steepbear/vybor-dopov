@@ -2,9 +2,9 @@ const {test,expect}=require('@playwright/test');
 const field=(p,id)=>p.locator('[data-v9="'+id+'"]');
 const nav=(p,id)=>p.locator('[data-section="'+id+'"]').click();
 const rows=(p,id)=>field(p,id).locator('tbody tr');
-async function open(p){
+async function open(p, mutations=false){
  await p.goto('http://127.0.0.1:8765/tests/acceptance/harness.html');
- await p.evaluate(async()=>{
+ await p.evaluate(async mutations=>{
   const {showWorkspace}=await import('/v9-workspace.js');
   const branch={id:'branch-a',name:'Тестовый филиал'}, b={branch_id:branch.id}, y={...b,year_start:2026}, old={...b,year_start:2025};
   const students=[{id:'s1',login:'test-alpha',has_account:true,is_active:true},{id:'s2',login:'test-beta',has_account:true,is_active:false},{id:'s3',login:'test-gamma',has_account:false,is_active:false}];
@@ -20,8 +20,9 @@ async function open(p){
    v9_olympiad_assignments:[{...y,group_id:'g2',student_id:'s1',assigned_at:'2026-09-01',confirmed_at:'2026-09-02'}],
    v9_regular_selections:[{...y,group_id:'g1',student_id:'s1'}]
   };
+  if(mutations){students.push({id:'s4',login:'test-delta',has_account:true,is_active:true},{id:'s5',login:'test-epsilon',has_account:true,is_active:true});tables.v9_class_enrollments=tables.v9_class_enrollments.filter(e=>e.year_start!==2025);tables.v9_class_enrollments.push({...old,document_id:'c0',student_id:'s5'});}
   window.writes=[];window.failRead=false;
-  const client={functions:{invoke:async(name,{body})=>{
+  const client={rpc:async(name,args)=>{window.writes.push({name,args});if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){const id=args.p_group_id||'g-new';tables.v9_schedule_groups.push({...b,id,document_id:args.p_document_id,elective_id:args.p_elective_id,group_name:args.p_name,kind:args.p_kind,grade_targets:args.p_grade_targets});tables.v9_schedule_sessions.push(...args.p_slots.map(s=>({...s,group_id:id,time_from:'14:00:00',time_to:'15:00:00'})));return {data:id}}throw Error('Unexpected RPC '+name)},functions:{invoke:async(name,{body})=>{
    if(name!=='school-accounts'||body.action!=='list')throw Error('Unexpected function');
    return {data:{students:structuredClone(students)}};
   }},from(name){
@@ -30,11 +31,12 @@ async function open(p){
    const q={select(){return q},order(){return q},eq(k,v){filters.push([k,v]);return q},
     insert(v){op='insert';payload=v;return q},update(v){op='update';payload=v;return q},
     async range(start,end){return window.failRead?{error:{message:'Тестовая ошибка загрузки'}}:{data:structuredClone(tables[name].slice(start,end+1))}},
+    then(resolve,reject){return Promise.resolve().then(()=>{if(op!=='insert'||!Array.isArray(payload))throw Error('Unexpected batch');window.writes.push({name,op,payload,filters});tables[name].push(...structuredClone(payload));return {data:structuredClone(payload)}}).then(resolve,reject)},
     async single(){window.writes.push({name,op,payload,filters});if(op==='insert'){const row={id:'new-row',...payload};tables[name].push(row);return {data:structuredClone(row)}}if(op==='update'){const row=tables[name].find(r=>filters.every(([k,v])=>r[k]===v));if(!row)return {error:{message:'Missing row'}};Object.assign(row,payload);return {data:structuredClone(row)}}throw Error('Unexpected single');}
    };return q;
   }};
   await showWorkspace({client,branch,logout:()=>{window.loggedOut=true}});
- });
+ },mutations);
  await expect(p.locator('[data-section=home]')).toBeEnabled();
 }
 test('navigation, active year and read-only historical year',async({page:p})=>{
@@ -126,4 +128,80 @@ test('registry parser rejects duplicate IDs and another branch',async({page:p})=
   return {valid:parse(doc).students.length,duplicate:error({...doc,students:[row,row]}),foreign:error({...doc,branch_id:'other'})};
  });
  expect(result.valid).toBe(1);expect(result.duplicate).toContain('Некорректная строка 2');expect(result.foreign).toContain('другого филиала');
+});
+
+test('mass promotion rejects conflict then transfers prior class',async({page:p})=>{
+ await open(p,true);await field(p,'year').selectOption('2025');await nav(p,'classes');
+ await p.locator('[data-class-cmd=promote]').click();
+ await p.locator('dialog input[name=source]').check();
+ await p.locator('dialog button[type=submit]').click();
+ await expect(p.locator('dialog [role=alert]')).toContainText('Конфликт');
+ expect(await p.evaluate(()=>window.writes.length)).toBe(0);
+ await p.locator('dialog input[name=letter]').fill('Б');
+ p.once('dialog',d=>d.accept());
+ await p.locator('dialog button[type=submit]').click();
+ await expect(field(p,'year')).toHaveValue('2026');
+ await expect(field(p,'classBody')).toContainText('2Б');
+ expect(await p.evaluate(()=>window.writes[0])).toEqual({name:'v9_promote_classes',args:{p_target_year:2026,p_classes:[{source_id:'c0',letter:'Б'}]}});
+});
+test('enrollment only offers active unassigned pupils',async({page:p})=>{
+ await open(p,true);await nav(p,'classes');
+ await p.locator('[data-class-cmd=bulk]').click();
+ await expect(p.locator('[data-class-check=s1]')).toHaveCount(0);
+ await expect(p.locator('[data-class-check=s3]')).toHaveCount(0);
+ await p.locator('[data-class-check=s4]').check();
+ await expect(p.locator('[data-class-cmd=assign]')).toBeDisabled();
+ await field(p,'classDest').selectOption('c1');
+ p.once('dialog',d=>d.accept());
+ await p.locator('[data-class-cmd=assign]').click();
+ await expect(field(p,'classNotice')).toContainText('Зачислено 1');
+ expect(await p.evaluate(()=>window.writes[0])).toMatchObject({name:'v9_class_enrollments',payload:[{document_id:'c1',student_id:'s4',branch_id:'branch-a',year_start:2026}]});
+ await expect(p.locator('[data-class-check=s4]')).toHaveCount(0);
+});
+test('group save requires name elective and slot',async({page:p})=>{
+ await open(p,true);await nav(p,'schedule');await p.locator('[data-schedule-tab=edit]').click();
+ await p.locator('[data-schedule-cmd=add]').click();
+ const d=p.locator('dialog[data-schedule-editor]'),save=d.locator('[type=submit]');
+ await expect(save).toBeDisabled();
+ await d.locator('[name=groupName]').fill('Группа 2');
+ await d.locator('[name=elective]').selectOption('e1');
+ await expect(save).toBeDisabled();
+ await d.locator('[name=grade][value="2"]').check();
+ await d.locator('[name=slot][value="3:1"]').check();
+ await expect(save).toBeEnabled();await save.click();
+ await expect(field(p,'content')).toContainText('Группа 2');
+ expect(await p.evaluate(()=>window.writes[0])).toEqual({name:'v9_save_schedule_group',args:{p_document_id:'d1',p_elective_id:'e1',p_name:'Группа 2',p_kind:'regular',p_grade_targets:[2],p_slots:[{weekday:3,slot_id:1}],p_group_id:null}});
+});
+test('olympiad assignment excludes already assigned and blocked pupils',async({page:p})=>{
+ await open(p,true);await nav(p,'classes');await p.locator('[data-class-cmd=bulk]').click();
+ await p.locator('[data-class-check=s4]').check();await field(p,'classDest').selectOption('c1');
+ p.once('dialog',d=>d.accept());await p.locator('[data-class-cmd=assign]').click();
+ await expect(field(p,'classNotice')).toContainText('Зачислено 1');
+ await nav(p,'olympiads');await p.locator('[data-oly-open=g2]').click();await p.locator('[data-oly-cmd=add]').click();
+ await expect(p.locator('[data-oly-check=s1],[data-oly-check=s2],[data-oly-check=s3]')).toHaveCount(0);
+ await p.locator('[data-oly-check=s4]').check();
+ p.once('dialog',d=>d.accept());await p.locator('[data-oly-cmd=assign]').click();
+ await expect(field(p,'olyRows')).toContainText('test-delta');
+ await expect(field(p,'olyRows')).toContainText('Ожидает подтверждения');
+ expect(await p.evaluate(()=>window.writes[1])).toMatchObject({name:'v9_olympiad_assignments',payload:[{student_id:'s4',group_id:'g2',branch_id:'branch-a',year_start:2026}]});
+});
+test('Excel report download and credential workbook roundtrip',async({page:p})=>{
+ await open(p);await nav(p,'reports');await p.locator('[data-report=electives]').click();
+ const download=p.waitForEvent('download');await p.locator('[data-report-cmd=export]').click();
+ const report=await download;expect(report.suggestedFilename()).toMatch(/\.xlsx$/);
+ const fs=require('node:fs');const bytes=fs.readFileSync(await report.path());
+ const result=await p.evaluate(async bytes=>{
+  const {readStudentsXlsx}=await import('/xlsx-import.js');
+  const {downloadCreatedStudentsXlsx}=await import('/xlsx-export.js');
+  const report=await readStudentsXlsx(new File([new Uint8Array(bytes)],'report.xlsx'));
+  const original=URL.createObjectURL;let blob;URL.createObjectURL=b=>{blob=b;return original.call(URL,b)};
+  try{downloadCreatedStudentsXlsx([{className:'2А',surname:'Тестов',name:'Ученик',login:'0001',password:'synthetic-only'}],'test.xlsx');}
+  finally{URL.createObjectURL=original;}
+  const credentials=await readStudentsXlsx(new File([blob],'test.xlsx'));
+  let invalid=false;try{await readStudentsXlsx(new File(['invalid'],'test.xlsx'))}catch{invalid=true}
+  return {report,credentials,invalid};
+ },Array.from(bytes));
+ expect(result.report[1].cells).toEqual(['Робототехника','Группа 1','2','1']);
+ expect(result.credentials[1].cells).toEqual(['1','2А','Тестов','Ученик','Тестов Ученик','0001','synthetic-only']);
+ expect(result.invalid).toBe(true);
 });
