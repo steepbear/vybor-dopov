@@ -21,6 +21,9 @@ async function open(p, mutations=false, scenario=null){
    v9_regular_selections:[{...y,group_id:'g1',student_id:'s1'}]
   };
   if(mutations){students.push({id:'s4',login:'test-delta',has_account:true,is_active:true},{id:'s5',login:'test-epsilon',has_account:true,is_active:true});tables.v9_class_enrollments=tables.v9_class_enrollments.filter(e=>e.year_start!==2025);tables.v9_class_enrollments.push({...old,document_id:'c0',student_id:'s5'});}
+  if(scenario==='all-grades')tables.v9_schedule_groups[0].grade_targets=[];
+  if(scenario==='unused-grade')tables.v9_schedule_groups[0].grade_targets=[2,3];
+  if(scenario==='member-race')tables.v9_regular_selections=[];
   if(scenario==='pending')tables.v9_olympiad_assignments[0].confirmed_at=null;
   if(['empty','stale'].includes(scenario))tables.v9_regular_selections=[];
   if(scenario==='race')tables.v9_olympiad_assignments=[];
@@ -37,6 +40,7 @@ async function open(p, mutations=false, scenario=null){
     tables.v9_schedule_groups=tables.v9_schedule_groups.filter(g=>g.id!==args.p_group_id);
     return {data:null};
    }if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){
+    if(scenario==='member-race')return {error:{code:'P9003',details:'["s1"]'}};
     if(scenario==='race')return {error:{code:'P9002',details:JSON.stringify([{...tables.v9_schedule_sessions[1],student_id:'s1'}])}};
     tables.v9_schedule_groups=tables.v9_schedule_groups.filter(g=>g.id!==args.p_group_id);
     tables.v9_schedule_sessions=tables.v9_schedule_sessions.filter(s=>s.group_id!==args.p_group_id);
@@ -264,6 +268,44 @@ for(const scenario of ['ordinary','confirmed','race','pending','adjacent','empty
    await expect(slot).toBeChecked();
    await expect(d.locator('[type=submit]')).toBeEnabled();
    expect(await p.evaluate(()=>window.writes.length)).toBe(scenario==='race'?1:0);
+  }else{
+   await expect(d).toHaveCount(0);
+   expect(await p.evaluate(()=>window.writes[0].name)).toBe('v9_save_schedule_group');
+  }
+ });
+}
+
+for(const [scenario,id,change,blocked] of [
+ ['regular','g1','grade',true],['pending','g2','grade',true],
+ ['regular','g1','kind',true],['pending','g2','kind',true],
+ ['regular','g1','elective',true],['confirmed','g2','elective',true],
+ ['all-grades','g1','grade',true],['member-race','g1','kind',true],
+ ['unused-grade','g1','remove',false],['regular','g1','add',false],
+ ['regular','g1','all',false],['empty','g1','combined',false]
+]){
+ test('group members '+scenario+' '+change,async({page:p})=>{
+  await open(p,false,scenario);
+  await nav(p,'schedule');
+  await p.locator('[data-schedule-tab=edit]').click();
+  await p.locator('[data-schedule-cmd=edit][data-id='+id+']').click();
+  const d=p.locator('dialog[data-schedule-editor]');
+  const grade=n=>d.locator('[name=grade][value="'+n+'"]');
+  const name=d.locator('[name=groupName]');
+  await name.fill('Проверка группы');
+  if(['kind','combined'].includes(change))await d.locator('[name=kind]').selectOption(id==='g1'?'olympiad':'regular');
+  if(['elective','combined'].includes(change))await d.locator('[name=elective]').selectOption(id==='g1'?'e2':'e1');
+  if(['grade','combined','all'].includes(change))await grade(2).uncheck();
+  if(['grade','combined','add'].includes(change))await grade(3).check();
+  if(change==='remove')await grade(3).uncheck();
+  await d.locator('[type=submit]').click();
+  if(blocked){
+   const warning=p.locator('[data-blocked-members]');
+   await expect(warning).toContainText('test-alpha');
+   await expect(warning).toContainText('2А');
+   await warning.getByRole('button',{name:'Закрыть'}).click();
+   await expect(name).toHaveValue('Проверка группы');
+   await expect(d.locator('[type=submit]')).toBeEnabled();
+   expect(await p.evaluate(()=>window.writes.length)).toBe(scenario==='member-race'?1:0);
   }else{
    await expect(d).toHaveCount(0);
    expect(await p.evaluate(()=>window.writes[0].name)).toBe('v9_save_schedule_group');
