@@ -340,6 +340,37 @@ export async function showWorkspace({client,branch,logout}){
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();
  }
+ function blockedMembers(g,args){
+  if(!g)return [];
+  const changed=g.kind!==args.p_kind||g.elective_id!==args.p_elective_id;
+  const before=g.grade_targets?.length?g.grade_targets.map(Number):[1,2,3,4];
+  const removed=before.filter(n=>args.p_grade_targets.length&&!args.p_grade_targets.includes(n));
+  if(!changed&&!removed.length)return [];
+  const grades=new Map(students().map(p=>[p.id,Number(p.doc?.grade)]));
+  return [...new Set([...data.regularSelections,...data.olympiadAssignments]
+   .filter(a=>a.group_id===g.id&&(changed||!grades.get(a.student_id)||removed.includes(grades.get(a.student_id))))
+   .map(a=>a.student_id))];
+ }
+ function showBlockedMembers(ids,g,form){
+  const people=new Map(students().map(p=>[p.id,p]));
+  const rows=ids.map(id=>{
+   const p=people.get(id);
+   return p?[personLabel(p),classLabel(p)]:['Обновите данные','—'];
+  });
+  const reason=g.kind!==form.elements.kind.value||g.elective_id!==form.elements.elective.value
+   ?'В группе есть участники. Сохраните прежний тип группы и выбранное дополнительное занятие.'
+   :'Нельзя исключить параллель с участниками. Проверьте доступные параллели и распределение учеников по классам.';
+  const dialog=document.createElement('dialog');
+  dialog.className='v9-dash-dialog';
+  dialog.dataset.blockedMembers='true';
+  dialog.setAttribute('aria-label','Невозможно изменить группу');
+  dialog.innerHTML='<h2>Невозможно изменить группу</h2><p>'+reason+'</p><p>Учеников — '+ids.length+
+   '.</p>'+table(['Ученик','Класс'],rows)+'<button type="button" class="v9-button">Закрыть</button>';
+  root.append(dialog);
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  dialog.showModal();
+ }
  function editScheduleGroup(g,renameOnly=false){
  const doc=schedule(),readOnly=scheduleIsLocked(doc);if(!doc||scheduleBusy||yearBusy||classBusy||(!g&&readOnly)||root.querySelector('dialog[data-schedule-editor][open]'))return;
  const d=document.createElement('dialog');d.className='v9-dash-dialog';d.dataset.scheduleEditor='true';d.innerHTML='<form><h2>'+(readOnly?'Расписание группы':renameOnly?'Переименовать группу':g?'Редактировать расписание группы':'Новая группа')+'</h2>'+note(year+'/'+(year+1)+(g?' · '+groupName(g)+' / '+g.group_name:'')+(readOnly?' · Только просмотр':''))+'<label>Название группы<input name="groupName" required maxlength="60" style="display:block;width:100%;margin:6px 0 12px" value="'+esc(g?.group_name||'')+'"></label>'+(!renameOnly?'<div class="v9-filters"><label>Дополнительное занятие<br><select name="elective" required><option value="">Выберите доп</option>'+data.electives.map(e=>'<option value="'+esc(e.id)+'" '+(g?.elective_id===e.id?'selected':'')+'>'+esc(e.name)+'</option>').join('')+'</select></label><label>Тип<br><select name="kind"><option value="regular">Обычный доп</option><option value="olympiad" '+(g?.kind==='olympiad'?'selected':'')+'>Олимпиада</option></select></label></div><fieldset style="border:1px solid #dfe5ef;border-radius:8px"><legend>Доступные параллели</legend>'+[1,2,3,4].map(n=>'<label style="display:inline-block;margin:8px"><input type="checkbox" name="grade" value="'+n+'" '+(g?.grade_targets?.map(Number).includes(n)?'checked':'')+'> '+n+'</label>').join('')+note('Если ничего не отмечено — доступны все параллели 1–4.')+'</fieldset><h3>Время проведения</h3><div class="v9-scroll"><table class="v9-week"><thead><tr><th>Время</th>'+days.map(day=>'<th>'+day+'</th>').join('')+'</tr></thead><tbody>'+data.slots.map(slot=>'<tr><td>'+esc(String(slot.time_from).slice(0,5)+'–'+String(slot.time_to).slice(0,5))+'</td>'+days.map((day,i)=>'<td><input type="checkbox" name="slot" aria-label="'+day+' '+esc(String(slot.time_from).slice(0,5))+'" value="'+(i+1)+':'+esc(slot.id)+'" '+(g&&data.sessions.some(s=>s.group_id===g.id&&Number(s.weekday)===i+1&&String(s.slot_id)===String(slot.id))?'checked':'')+'></td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+'<p class="v9-error" role="alert" hidden></p><div class="v9-dash-dialog-foot"><button type="button" data-cancel>'+(readOnly?'Закрыть':'Отмена')+'</button>'+(!readOnly?'<button type="submit" class="v9-button">Сохранить группу</button>':'')+'</div></form>';
@@ -353,13 +384,17 @@ export async function showWorkspace({client,branch,logout}){
  else{const slots=[...form.querySelectorAll('[name=slot]:checked')].map(x=>{const [weekday,slot_id]=x.value.split(':').map(Number);return {weekday,slot_id};});
  if(!slots.length){err.textContent='Выберите хотя бы одно занятие.';err.hidden=false;return;}
  err.hidden=true;
+ const args={p_document_id:doc.id,p_elective_id:form.elements.elective.value,p_name:name,p_kind:form.elements.kind.value,p_grade_targets:[...form.querySelectorAll('[name=grade]:checked')].map(x=>Number(x.value)),p_slots:slots,p_group_id:g?.id||null};
+ const blocked=blockedMembers(g,args);
+ if(blocked.length){showBlockedMembers(blocked,g,form);return;}
  const hits=scheduleConflicts(g,slots);
  if(hits.length){showConflicts(hits);return;}
- const args={p_document_id:doc.id,p_elective_id:form.elements.elective.value,p_name:name,p_kind:form.elements.kind.value,p_grade_targets:[...form.querySelectorAll('[name=grade]:checked')].map(x=>Number(x.value)),p_slots:slots,p_group_id:g?.id||null};action=()=>scheduleWrite(client.rpc('v9_save_schedule_group',args));message=g?'Группа обновлена.':'Группа добавлена.';}
+ action=()=>scheduleWrite(client.rpc('v9_save_schedule_group',args));message=g?'Группа обновлена.':'Группа добавлена.';}
  scheduleBusy=true;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);try{await action();scheduleNotice=message;scheduleError=false;d.close();await load();}catch(error){
   let hits;
-  if(error.code==='P9002'){try{hits=JSON.parse(error.details);}catch{}}
-  if(Array.isArray(hits)&&hits.length)showConflicts(hits);
+  if(['P9002','P9003'].includes(error.code)){try{hits=JSON.parse(error.details);}catch{}}
+  if(error.code==='P9003'&&g&&Array.isArray(hits)&&hits.length)showBlockedMembers(hits,g,form);
+  else if(Array.isArray(hits)&&hits.length)showConflicts(hits);
   else{err.textContent=String(error.message||error);err.hidden=false;}
  }finally{scheduleBusy=false;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=false);updateSaveState();if(!dead&&data&&!d.open)render();}
  };d.addEventListener('cancel',e=>{if(scheduleBusy)e.preventDefault();});d.showModal();
