@@ -54,7 +54,13 @@ async function open(p, mutations=false, scenario=null){
     insert(v){op='insert';payload=v;return q},update(v){op='update';payload=v;return q},
     async range(start,end){return window.failRead?{error:{message:'Тестовая ошибка загрузки'}}:{data:structuredClone(tables[name].slice(start,end+1))}},
     then(resolve,reject){return Promise.resolve().then(()=>{if(op!=='insert'||!Array.isArray(payload))throw Error('Unexpected batch');window.writes.push({name,op,payload,filters});tables[name].push(...structuredClone(payload));return {data:structuredClone(payload)}}).then(resolve,reject)},
-    async single(){window.writes.push({name,op,payload,filters});if(op==='insert'){const row={id:'new-row',...payload};tables[name].push(row);return {data:structuredClone(row)}}if(op==='update'){const row=tables[name].find(r=>filters.every(([k,v])=>r[k]===v));if(!row)return {error:{message:'Missing row'}};Object.assign(row,payload);return {data:structuredClone(row)}}throw Error('Unexpected single');}
+    async single(){window.writes.push({name,op,payload,filters});if(op==='insert'){const row={id:'new-row',...(name==='v9_academic_years'?{status:'active'}:{}),...payload};tables[name].push(row);return {data:structuredClone(row)}}if(op==='update'){const row=tables[name].find(r=>filters.every(([k,v])=>r[k]===v));if(!row)return {error:{message:'Missing row'}};if(name==='v9_academic_years'){
+      if(scenario==='year-error')return {error:{message:'Ошибка завершения года'}};
+      for(const key of ['v9_class_documents','v9_schedule_documents']){
+       for(const doc of tables[key])if(doc.year_start===row.year_start&&doc.branch_id===row.branch_id)doc.status='finished';
+      }
+     }
+     Object.assign(row,payload);return {data:structuredClone(row)}}throw Error('Unexpected single');}
    };return q;
   }};
   await showWorkspace({client,branch,logout:()=>{window.loggedOut=true}});
@@ -310,5 +316,52 @@ for(const [scenario,id,change,blocked] of [
    await expect(d).toHaveCount(0);
    expect(await p.evaluate(()=>window.writes[0].name)).toBe('v9_save_schedule_group');
   }
+ });
+}
+
+for(const scenario of ['cancel','year-error','finish']){
+ test('irreversible year closure '+scenario,async({page:p})=>{
+  await open(p,false,scenario);
+  const finish=p.locator('[data-year-cmd=finish]');
+  const create=p.locator('[data-year-cmd=create]');
+  let prompt='';
+  p.once('dialog',async d=>{
+   prompt=d.message();
+   if(scenario==='cancel')await d.dismiss();else await d.accept();
+  });
+  await finish.click();
+  expect(prompt).toContain('2026/2027');
+  expect(prompt).toContain('Повторно открыть этот учебный год нельзя');
+  if(scenario!=='finish'){
+   if(scenario==='year-error')await expect(p.getByText('Ошибка завершения года',{exact:true})).toBeVisible();
+   await expect(finish).toBeEnabled();
+   await expect(create).toBeDisabled();
+   expect(await p.evaluate(()=>window.writes.length)).toBe(scenario==='cancel'?0:1);
+   return;
+  }
+  await expect(create).toBeEnabled();
+  await expect(finish).toHaveCount(0);
+  expect(await p.evaluate(()=>window.writes)).toEqual([{name:'v9_academic_years',op:'update',payload:{status:'finished'},filters:[['id','y1'],['branch_id','branch-a'],['status','active']]}]);
+  await create.click();
+  const start=p.locator('dialog input[name=start]');
+  await start.fill('2026');
+  await p.locator('dialog [type=submit]').click();
+  await expect(p.locator('dialog [role=alert]')).toContainText('Укажите новый учебный год');
+  await start.fill('2027');
+  await p.locator('dialog [type=submit]').click();
+  await expect(field(p,'year')).toHaveValue('2027');
+  await expect(create).toBeDisabled();
+  await field(p,'year').selectOption('2026');
+  await nav(p,'classes');
+  await expect(p.locator('[data-class-cmd=new]')).toBeDisabled();
+  await nav(p,'schedule');
+  await p.locator('[data-schedule-tab=edit]').click();
+  await expect(p.locator('input[name=deadline]')).toBeDisabled();
+  await nav(p,'olympiads');
+  await p.locator('[data-oly-open=g2]').click();
+  await expect(p.locator('[data-oly-cmd=add]:enabled')).toHaveCount(0);
+  await nav(p,'reports');
+  await p.locator('[data-report=electives]').click();
+  await expect(rows(p,'reportRows').first().locator('td')).toHaveText(['Робототехника','Группа 1','2','1']);
  });
 }
