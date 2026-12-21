@@ -308,6 +308,38 @@ export async function showWorkspace({client,branch,logout}){
  async function scheduleTask(action,message){if(scheduleBusy)return;scheduleBusy=true;scheduleNotice='Сохранение…';scheduleError=false;render();try{await action();scheduleNotice=message;await load();}catch(e){scheduleNotice=String(e.message||e);scheduleError=true;}finally{scheduleBusy=false;if(!dead&&data)render();}}
  async function scheduleWrite(q){const r=await q;if(r.error)throw r.error;return r.data;}
  async function scheduleRow(q){const r=await q.select('id').single();if(r.error)throw r.error;return r.data;}
+ function scheduleConflicts(g,slots){
+  if(!g)return [];
+  const before=data.sessions.filter(s=>s.group_id===g.id);
+  if(before.length===slots.length&&slots.every(x=>before.some(s=>s.weekday===x.weekday&&s.slot_id===x.slot_id)))return [];
+  const ids=new Set(groups().map(h=>h.id));
+  const members=[...data.regularSelections,...data.olympiadAssignments.filter(a=>a.confirmed_at)];
+  const pupils=new Set(members.filter(a=>a.group_id===g.id).map(a=>a.student_id));
+  const proposed=slots.map(x=>({...data.slots.find(t=>Number(t.id)===x.slot_id),weekday:x.weekday}));
+  const overlaps=data.sessions.filter(s=>ids.has(s.group_id)&&s.group_id!==g.id&&
+   proposed.some(t=>t.weekday===s.weekday&&t.time_from<s.time_to&&s.time_from<t.time_to));
+  return members.filter(a=>pupils.has(a.student_id)).flatMap(a=>
+   overlaps.filter(s=>s.group_id===a.group_id).map(s=>({...s,student_id:a.student_id})));
+ }
+ function showConflicts(hits){
+  const people=new Map(students().map(p=>[p.id,p]));
+  const other=new Map(groups().map(h=>[h.id,h]));
+  const rows=hits.map(s=>{
+   const p=people.get(s.student_id),h=other.get(s.group_id);
+   return [p?personLabel(p):'Обновите данные',p?classLabel(p):'—',h?groupName(h)+' · '+h.group_name:'—',
+    days[s.weekday-1]+' '+s.time_from.slice(0,5)+'–'+s.time_to.slice(0,5)];
+  });
+  const dialog=document.createElement('dialog');
+  dialog.className='v9-dash-dialog';
+  dialog.dataset.scheduleConflicts='true';
+  dialog.setAttribute('aria-label','Невозможно сохранить расписание');
+  dialog.innerHTML='<h2>Невозможно сохранить расписание</h2><p>Учеников с пересечениями — '+new Set(hits.map(s=>s.student_id)).size+
+   '.</p>'+table(['Ученик','Класс','Пересечение','Время'],rows)+'<p>Измените время проведения занятия.</p><button type="button" class="v9-button">Закрыть</button>';
+  root.append(dialog);
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  dialog.showModal();
+ }
  function editScheduleGroup(g,renameOnly=false){
  const doc=schedule(),readOnly=scheduleIsLocked(doc);if(!doc||scheduleBusy||yearBusy||classBusy||(!g&&readOnly)||root.querySelector('dialog[data-schedule-editor][open]'))return;
  const d=document.createElement('dialog');d.className='v9-dash-dialog';d.dataset.scheduleEditor='true';d.innerHTML='<form><h2>'+(readOnly?'Расписание группы':renameOnly?'Переименовать группу':g?'Редактировать расписание группы':'Новая группа')+'</h2>'+note(year+'/'+(year+1)+(g?' · '+groupName(g)+' / '+g.group_name:'')+(readOnly?' · Только просмотр':''))+'<label>Название группы<input name="groupName" required maxlength="60" style="display:block;width:100%;margin:6px 0 12px" value="'+esc(g?.group_name||'')+'"></label>'+(!renameOnly?'<div class="v9-filters"><label>Дополнительное занятие<br><select name="elective" required><option value="">Выберите доп</option>'+data.electives.map(e=>'<option value="'+esc(e.id)+'" '+(g?.elective_id===e.id?'selected':'')+'>'+esc(e.name)+'</option>').join('')+'</select></label><label>Тип<br><select name="kind"><option value="regular">Обычный доп</option><option value="olympiad" '+(g?.kind==='olympiad'?'selected':'')+'>Олимпиада</option></select></label></div><fieldset style="border:1px solid #dfe5ef;border-radius:8px"><legend>Доступные параллели</legend>'+[1,2,3,4].map(n=>'<label style="display:inline-block;margin:8px"><input type="checkbox" name="grade" value="'+n+'" '+(g?.grade_targets?.map(Number).includes(n)?'checked':'')+'> '+n+'</label>').join('')+note('Если ничего не отмечено — доступны все параллели 1–4.')+'</fieldset><h3>Время проведения</h3><div class="v9-scroll"><table class="v9-week"><thead><tr><th>Время</th>'+days.map(day=>'<th>'+day+'</th>').join('')+'</tr></thead><tbody>'+data.slots.map(slot=>'<tr><td>'+esc(String(slot.time_from).slice(0,5)+'–'+String(slot.time_to).slice(0,5))+'</td>'+days.map((day,i)=>'<td><input type="checkbox" name="slot" aria-label="'+day+' '+esc(String(slot.time_from).slice(0,5))+'" value="'+(i+1)+':'+esc(slot.id)+'" '+(g&&data.sessions.some(s=>s.group_id===g.id&&Number(s.weekday)===i+1&&String(s.slot_id)===String(slot.id))?'checked':'')+'></td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+'<p class="v9-error" role="alert" hidden></p><div class="v9-dash-dialog-foot"><button type="button" data-cancel>'+(readOnly?'Закрыть':'Отмена')+'</button>'+(!readOnly?'<button type="submit" class="v9-button">Сохранить группу</button>':'')+'</div></form>';
@@ -320,8 +352,16 @@ export async function showWorkspace({client,branch,logout}){
  if(renameOnly){action=()=>scheduleRow(client.from('v9_schedule_groups').update({group_name:name}).eq('id',g.id).eq('branch_id',branch.id));message='Группа переименована.';}
  else{const slots=[...form.querySelectorAll('[name=slot]:checked')].map(x=>{const [weekday,slot_id]=x.value.split(':').map(Number);return {weekday,slot_id};});
  if(!slots.length){err.textContent='Выберите хотя бы одно занятие.';err.hidden=false;return;}
+ err.hidden=true;
+ const hits=scheduleConflicts(g,slots);
+ if(hits.length){showConflicts(hits);return;}
  const args={p_document_id:doc.id,p_elective_id:form.elements.elective.value,p_name:name,p_kind:form.elements.kind.value,p_grade_targets:[...form.querySelectorAll('[name=grade]:checked')].map(x=>Number(x.value)),p_slots:slots,p_group_id:g?.id||null};action=()=>scheduleWrite(client.rpc('v9_save_schedule_group',args));message=g?'Группа обновлена.':'Группа добавлена.';}
- scheduleBusy=true;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);try{await action();scheduleNotice=message;scheduleError=false;d.close();await load();}catch(error){err.textContent=String(error.message||error);err.hidden=false;}finally{scheduleBusy=false;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=false);updateSaveState();if(!dead&&data&&!d.open)render();}
+ scheduleBusy=true;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);try{await action();scheduleNotice=message;scheduleError=false;d.close();await load();}catch(error){
+  let hits;
+  if(error.code==='P9002'){try{hits=JSON.parse(error.details);}catch{}}
+  if(Array.isArray(hits)&&hits.length)showConflicts(hits);
+  else{err.textContent=String(error.message||error);err.hidden=false;}
+ }finally{scheduleBusy=false;form.querySelectorAll('button,input,select').forEach(x=>x.disabled=false);updateSaveState();if(!dead&&data&&!d.open)render();}
  };d.addEventListener('cancel',e=>{if(scheduleBusy)e.preventDefault();});d.showModal();
  }
  function scheduleCommand(btn){if(scheduleBusy)return;const doc=schedule(),cmd=btn.dataset.scheduleCmd,g=groups().find(x=>x.id===btn.dataset.id);if(!doc)return;

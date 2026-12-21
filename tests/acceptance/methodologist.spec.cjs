@@ -23,13 +23,24 @@ async function open(p, mutations=false, scenario=null){
   if(mutations){students.push({id:'s4',login:'test-delta',has_account:true,is_active:true},{id:'s5',login:'test-epsilon',has_account:true,is_active:true});tables.v9_class_enrollments=tables.v9_class_enrollments.filter(e=>e.year_start!==2025);tables.v9_class_enrollments.push({...old,document_id:'c0',student_id:'s5'});}
   if(scenario==='pending')tables.v9_olympiad_assignments[0].confirmed_at=null;
   if(['empty','stale'].includes(scenario))tables.v9_regular_selections=[];
+  if(scenario==='race')tables.v9_olympiad_assignments=[];
+  if(scenario==='adjacent')Object.assign(tables.v9_schedule_sessions[1],{time_from:'15:00:00',time_to:'16:00:00'});
+  if(scenario==='ordinary'){
+   tables.v9_schedule_groups[1].kind='regular';
+   tables.v9_olympiad_assignments=[];
+   tables.v9_regular_selections.push({...y,group_id:'g2',student_id:'s1'});
+  }
   window.writes=[];window.failRead=false;
   const client={rpc:async(name,args)=>{window.writes.push({name,args});
    if(name==='v9_delete_schedule_group'){
     if(scenario==='stale')return {error:{code:'23503'}};
     tables.v9_schedule_groups=tables.v9_schedule_groups.filter(g=>g.id!==args.p_group_id);
     return {data:null};
-   }if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){const id=args.p_group_id||'g-new';tables.v9_schedule_groups.push({...b,id,document_id:args.p_document_id,elective_id:args.p_elective_id,group_name:args.p_name,kind:args.p_kind,grade_targets:args.p_grade_targets});tables.v9_schedule_sessions.push(...args.p_slots.map(s=>({...s,group_id:id,time_from:'14:00:00',time_to:'15:00:00'})));return {data:id}}throw Error('Unexpected RPC '+name)},functions:{invoke:async(name,{body})=>{
+   }if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){
+    if(scenario==='race')return {error:{code:'P9002',details:JSON.stringify([{...tables.v9_schedule_sessions[1],student_id:'s1'}])}};
+    tables.v9_schedule_groups=tables.v9_schedule_groups.filter(g=>g.id!==args.p_group_id);
+    tables.v9_schedule_sessions=tables.v9_schedule_sessions.filter(s=>s.group_id!==args.p_group_id);
+    const id=args.p_group_id||'g-new';tables.v9_schedule_groups.push({...b,id,document_id:args.p_document_id,elective_id:args.p_elective_id,group_name:args.p_name,kind:args.p_kind,grade_targets:args.p_grade_targets});tables.v9_schedule_sessions.push(...args.p_slots.map(s=>({...s,group_id:id,time_from:'14:00:00',time_to:'15:00:00'})));return {data:id}}throw Error('Unexpected RPC '+name)},functions:{invoke:async(name,{body})=>{
    if(name!=='school-accounts'||body.action!=='list')throw Error('Unexpected function');
    return {data:{students:structuredClone(students)}};
   }},from(name){
@@ -230,5 +241,32 @@ for(const [scenario,id] of [['regular','g1'],['confirmed','g2'],['pending','g2']
   }
   expect(dialogs).toBe(submitted?1:0);
   expect(await p.evaluate(()=>window.writes)).toEqual(submitted?[{name:'v9_delete_schedule_group',args:{p_group_id:id}}]:[]);
+ });
+}
+
+for(const scenario of ['ordinary','confirmed','race','pending','adjacent','empty','rename']){
+ test('schedule intersections: '+scenario,async({page:p})=>{
+  await open(p,false,scenario);
+  await nav(p,'schedule');
+  await p.locator('[data-schedule-tab=edit]').click();
+  await p.locator('[data-schedule-cmd=edit][data-id=g1]').click();
+  const d=p.locator('dialog[data-schedule-editor]');
+  const name=d.locator('[name=groupName]');
+  await name.fill('Новое название');
+  const slot=d.locator('[name=slot][value="2:1"]');
+  if(scenario!=='rename')await slot.check();
+  await d.locator('[type=submit]').click();
+  if(['ordinary','confirmed','race'].includes(scenario)){
+   const warning=p.locator('[data-schedule-conflicts]');
+   for(const value of ['test-alpha','2А','Математика','ВТ 14:00–15:00'])await expect(warning).toContainText(value);
+   await warning.getByRole('button',{name:'Закрыть'}).click();
+   await expect(name).toHaveValue('Новое название');
+   await expect(slot).toBeChecked();
+   await expect(d.locator('[type=submit]')).toBeEnabled();
+   expect(await p.evaluate(()=>window.writes.length)).toBe(scenario==='race'?1:0);
+  }else{
+   await expect(d).toHaveCount(0);
+   expect(await p.evaluate(()=>window.writes[0].name)).toBe('v9_save_schedule_group');
+  }
  });
 }

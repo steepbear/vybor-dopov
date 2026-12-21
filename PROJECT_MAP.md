@@ -12,7 +12,7 @@
 | Главная, учебные годы | v9-workspace.js: academicYearsPanel, academicYearAction, renderDashboard | фактическая схема года |
 | Ученики | v9-workspace.js: renderStudents, accountAction | accounts.js, v9-registry-editor.js, school-accounts |
 | Классы, перевод | v9-workspace.js: renderClasses, promotionDialog, promoteClasses | v9-classes.js, v9_class_documents.sql, RPC v9_promote_classes |
-| Допы | v9-workspace.js: renderElectives, editElective | v9_schedule_documents.sql |
+| Допы | v9-workspace.js: renderElectives, editElective | v9_schedule_documents.sql, 20261221090000_v9_schedule_conflicts.sql (после создания таблиц выборов и назначений) |
 | Расписание | v9-workspace.js: renderSchedule, editScheduleGroup, scheduleCommand | v9-schedule.js, v9_schedule_documents.sql |
 | Олимпиады | v9-workspace.js: renderOlympiads, olyAction | фактические RPC/таблицы назначений |
 | Отчёты | v9-workspace.js: reportData, renderReports, updateReportRows | xlsx-export.js при экспорте |
