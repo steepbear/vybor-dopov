@@ -326,7 +326,22 @@ export async function showWorkspace({client,branch,logout}){
  }
  function scheduleCommand(btn){if(scheduleBusy)return;const doc=schedule(),cmd=btn.dataset.scheduleCmd,g=groups().find(x=>x.id===btn.dataset.id);if(!doc)return;
  if(cmd==='add'||cmd==='edit'||cmd==='rename'){if(cmd==='add'||g)editScheduleGroup(g,cmd==='rename');return;}
- if(cmd==='delete'&&g&&!scheduleIsLocked(doc)&&confirm('Удалить группу и её занятия?'))scheduleTask(()=>scheduleWrite(client.rpc('v9_delete_schedule_group',{p_group_id:g.id})),'Группа удалена.');
+ if(cmd==='delete'&&g&&!scheduleIsLocked(doc)){
+  const participants=new Set([...data.regularSelections,...data.olympiadAssignments]
+   .filter(row=>row.group_id===g.id).map(row=>row.student_id));
+  if(participants.size){
+   scheduleError=true;
+   scheduleNotice='Удаление группы невозможно. В группе «'+g.group_name+'» зарегистрировано учеников — '+participants.size+'. Для удаления группы необходимо предварительно освободить её от участников.';
+   render();
+   return;
+  }
+  if(!confirm('Удалить группу и её занятия?'))return;
+  return scheduleTask(async()=>{
+   const {error}=await client.rpc('v9_delete_schedule_group',{p_group_id:g.id});
+   if(error?.code==='23503')throw Error('Удаление группы невозможно. Есть связанные записи. Обновите страницу и проверьте состав группы.');
+   if(error)throw error;
+  },'Группа удалена.');
+ }
  if((cmd==='activate'&&doc.status==='draft'||cmd==='finish'&&doc.status==='active')&&confirm(cmd==='activate'?'Активировать расписание?':'Завершить расписание?'))scheduleTask(()=>scheduleRow(client.from('v9_schedule_documents').update({status:cmd==='activate'?'active':'finished'}).eq('id',doc.id).eq('branch_id',branch.id).eq('status',doc.status)),'Статус расписания обновлён.');
  }
 

@@ -2,9 +2,9 @@ const {test,expect}=require('@playwright/test');
 const field=(p,id)=>p.locator('[data-v9="'+id+'"]');
 const nav=(p,id)=>p.locator('[data-section="'+id+'"]').click();
 const rows=(p,id)=>field(p,id).locator('tbody tr');
-async function open(p, mutations=false){
+async function open(p, mutations=false, scenario=null){
  await p.goto('http://127.0.0.1:8765/tests/acceptance/harness.html');
- await p.evaluate(async mutations=>{
+ await p.evaluate(async ([mutations,scenario])=>{
   const {showWorkspace}=await import('/v9-workspace.js');
   const branch={id:'branch-a',name:'Тестовый филиал'}, b={branch_id:branch.id}, y={...b,year_start:2026}, old={...b,year_start:2025};
   const students=[{id:'s1',login:'test-alpha',has_account:true,is_active:true},{id:'s2',login:'test-beta',has_account:true,is_active:false},{id:'s3',login:'test-gamma',has_account:false,is_active:false}];
@@ -21,8 +21,15 @@ async function open(p, mutations=false){
    v9_regular_selections:[{...y,group_id:'g1',student_id:'s1'}]
   };
   if(mutations){students.push({id:'s4',login:'test-delta',has_account:true,is_active:true},{id:'s5',login:'test-epsilon',has_account:true,is_active:true});tables.v9_class_enrollments=tables.v9_class_enrollments.filter(e=>e.year_start!==2025);tables.v9_class_enrollments.push({...old,document_id:'c0',student_id:'s5'});}
+  if(scenario==='pending')tables.v9_olympiad_assignments[0].confirmed_at=null;
+  if(['empty','stale'].includes(scenario))tables.v9_regular_selections=[];
   window.writes=[];window.failRead=false;
-  const client={rpc:async(name,args)=>{window.writes.push({name,args});if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){const id=args.p_group_id||'g-new';tables.v9_schedule_groups.push({...b,id,document_id:args.p_document_id,elective_id:args.p_elective_id,group_name:args.p_name,kind:args.p_kind,grade_targets:args.p_grade_targets});tables.v9_schedule_sessions.push(...args.p_slots.map(s=>({...s,group_id:id,time_from:'14:00:00',time_to:'15:00:00'})));return {data:id}}throw Error('Unexpected RPC '+name)},functions:{invoke:async(name,{body})=>{
+  const client={rpc:async(name,args)=>{window.writes.push({name,args});
+   if(name==='v9_delete_schedule_group'){
+    if(scenario==='stale')return {error:{code:'23503'}};
+    tables.v9_schedule_groups=tables.v9_schedule_groups.filter(g=>g.id!==args.p_group_id);
+    return {data:null};
+   }if(name==='v9_promote_classes'){const result=args.p_classes.map(({source_id,letter})=>{const src=tables.v9_class_documents.find(x=>x.id===source_id),id='promoted-'+source_id;const members=tables.v9_class_enrollments.filter(x=>x.document_id===source_id);tables.v9_class_documents.push({...y,id,grade:src.grade+1,class_letter:letter,status:'active'});tables.v9_class_enrollments.push(...members.map(x=>({...y,document_id:id,student_id:x.student_id})));return {id,students:members.length}});return {data:result}}if(name==='v9_save_schedule_group'){const id=args.p_group_id||'g-new';tables.v9_schedule_groups.push({...b,id,document_id:args.p_document_id,elective_id:args.p_elective_id,group_name:args.p_name,kind:args.p_kind,grade_targets:args.p_grade_targets});tables.v9_schedule_sessions.push(...args.p_slots.map(s=>({...s,group_id:id,time_from:'14:00:00',time_to:'15:00:00'})));return {data:id}}throw Error('Unexpected RPC '+name)},functions:{invoke:async(name,{body})=>{
    if(name!=='school-accounts'||body.action!=='list')throw Error('Unexpected function');
    return {data:{students:structuredClone(students)}};
   }},from(name){
@@ -36,7 +43,7 @@ async function open(p, mutations=false){
    };return q;
   }};
   await showWorkspace({client,branch,logout:()=>{window.loggedOut=true}});
- },mutations);
+ },[mutations,scenario]);
  await expect(p.locator('[data-section=home]')).toBeEnabled();
 }
 test('navigation, active year and read-only historical year',async({page:p})=>{
@@ -205,3 +212,23 @@ test('Excel report download and credential workbook roundtrip',async({page:p})=>
  expect(result.credentials[1].cells).toEqual(['1','2А','Тестов','Ученик','Тестов Ученик','0001','synthetic-only']);
  expect(result.invalid).toBe(true);
 });
+
+for(const [scenario,id] of [['regular','g1'],['confirmed','g2'],['pending','g2'],['empty','g1'],['stale','g1']]){
+ test('schedule group deletion: '+scenario,async({page:p})=>{
+  await open(p,false,scenario);
+  await nav(p,'schedule');
+  await p.locator('[data-schedule-tab=edit]').click();
+  const button=p.locator('[data-schedule-cmd=delete][data-id="'+id+'"]');
+  let dialogs=0;
+  p.on('dialog',async d=>{dialogs++;await d.accept();});
+  await button.click();
+  const submitted=['empty','stale'].includes(scenario);
+  if(scenario==='empty')await expect(button).toHaveCount(0);
+  else{
+   await expect(p.getByText(scenario==='stale'?/Есть связанные записи/:/зарегистрировано учеников — 1/)).toBeVisible();
+   await expect(button).toBeVisible();
+  }
+  expect(dialogs).toBe(submitted?1:0);
+  expect(await p.evaluate(()=>window.writes)).toEqual(submitted?[{name:'v9_delete_schedule_group',args:{p_group_id:id}}]:[]);
+ });
+}
